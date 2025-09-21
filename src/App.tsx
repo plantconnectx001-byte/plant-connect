@@ -10,6 +10,12 @@ import { TechnicianDashboard } from "@/pages/dashboard/TechnicianDashboard";
 import { SupervisorDashboard } from "@/pages/dashboard/SupervisorDashboard";
 import { ManagerDashboard } from "@/pages/dashboard/ManagerDashboard";
 import { AdminDashboard } from "@/pages/dashboard/AdminDashboard";
+import { ChecklistList } from "@/pages/checklists/ChecklistList";
+import { ChecklistForm } from "@/pages/checklists/ChecklistForm";
+import { Logbook } from "@/pages/logbook/Logbook";
+import { Submissions } from "@/pages/submissions/Submissions";
+import { Issues } from "@/pages/issues/Issues";
+import { UserManagement } from "@/pages/users/UserManagement";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -72,10 +78,15 @@ const App = () => (
               path="/checklists" 
               element={
                 <ProtectedRoute>
-                  <div className="p-6">
-                    <h1 className="text-2xl font-bold">Checklists</h1>
-                    <p className="text-muted-foreground">Checklist management will be implemented here</p>
-                  </div>
+                  <ChecklistList />
+                </ProtectedRoute>
+              } 
+            />
+            <Route 
+              path="/checklists/:id/execute" 
+              element={
+                <ProtectedRoute>
+                  <ChecklistForm />
                 </ProtectedRoute>
               } 
             />
@@ -83,10 +94,7 @@ const App = () => (
               path="/logbook" 
               element={
                 <ProtectedRoute>
-                  <div className="p-6">
-                    <h1 className="text-2xl font-bold">Logbook</h1>
-                    <p className="text-muted-foreground">Digital logbook functionality</p>
-                  </div>
+                  <Logbook />
                 </ProtectedRoute>
               } 
             />
@@ -94,10 +102,15 @@ const App = () => (
               path="/submissions" 
               element={
                 <ProtectedRoute>
-                  <div className="p-6">
-                    <h1 className="text-2xl font-bold">Submissions</h1>
-                    <p className="text-muted-foreground">View and manage submissions</p>
-                  </div>
+                  <Submissions />
+                </ProtectedRoute>
+              } 
+            />
+            <Route 
+              path="/issues" 
+              element={
+                <ProtectedRoute>
+                  <Issues />
                 </ProtectedRoute>
               } 
             />
@@ -105,9 +118,83 @@ const App = () => (
               path="/users" 
               element={
                 <ProtectedRoute>
+                  <UserManagement />
+                </ProtectedRoute>
+              } 
+            />
+            <Route 
+              path="/reports" 
+              element={
+                <ProtectedRoute>
                   <div className="p-6">
-                    <h1 className="text-2xl font-bold">User Management</h1>
-                    <p className="text-muted-foreground">Manage system users and permissions</p>
+                    <h1 className="text-2xl font-bold">Reports</h1>
+                    <p className="text-muted-foreground">Generate and view reports</p>
+                  </div>
+                </ProtectedRoute>
+              } 
+            />
+            <Route 
+              path="/analytics" 
+              element={
+                <ProtectedRoute>
+                  <div className="p-6">
+                    <h1 className="text-2xl font-bold">Analytics</h1>
+                    <p className="text-muted-foreground">View performance analytics</p>
+                  </div>
+                </ProtectedRoute>
+              } 
+            />
+            <Route 
+              path="/locations" 
+              element={
+                <ProtectedRoute>
+                  <div className="p-6">
+                    <h1 className="text-2xl font-bold">Location Management</h1>
+                    <p className="text-muted-foreground">Manage plants, zones, and areas</p>
+                  </div>
+                </ProtectedRoute>
+              } 
+            />
+            <Route 
+              path="/equipment" 
+              element={
+                <ProtectedRoute>
+                  <div className="p-6">
+                    <h1 className="text-2xl font-bold">Equipment Management</h1>
+                    <p className="text-muted-foreground">Manage equipment inventory</p>
+                  </div>
+                </ProtectedRoute>
+              } 
+            />
+            <Route 
+              path="/checklist-library" 
+              element={
+                <ProtectedRoute>
+                  <div className="p-6">
+                    <h1 className="text-2xl font-bold">Checklist Library</h1>
+                    <p className="text-muted-foreground">Manage checklist templates</p>
+                  </div>
+                </ProtectedRoute>
+              } 
+            />
+            <Route 
+              path="/activity-log" 
+              element={
+                <ProtectedRoute>
+                  <div className="p-6">
+                    <h1 className="text-2xl font-bold">Activity Log</h1>
+                    <p className="text-muted-foreground">View system activity logs</p>
+                  </div>
+                </ProtectedRoute>
+              } 
+            />
+            <Route 
+              path="/settings" 
+              element={
+                <ProtectedRoute>
+                  <div className="p-6">
+                    <h1 className="text-2xl font-bold">Settings</h1>
+                    <p className="text-muted-foreground">Configure system settings</p>
                   </div>
                 </ProtectedRoute>
               } 

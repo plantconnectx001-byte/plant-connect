@@ -1,4 +1,6 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
+import { supabase } from '@/integrations/supabase/client';
+import type { User as SupabaseUser, Session } from '@supabase/supabase-js';
 
 export type UserRole = 'technician' | 'supervisor' | 'manager' | 'admin';
 
@@ -14,8 +16,10 @@ export interface User {
 
 interface AuthContextType {
   user: User | null;
+  session: Session | null;
   login: (email: string, password: string) => Promise<void>;
-  logout: () => void;
+  signup: (email: string, password: string, userData: { name: string; role: UserRole; plant: string; zone?: string }) => Promise<void>;
+  logout: () => Promise<void>;
   isLoading: boolean;
 }
 
@@ -29,89 +33,94 @@ export const useAuth = () => {
   return context;
 };
 
-// Mock users for demonstration
-const mockUsers: Record<string, { password: string; user: User }> = {
-  'tech@plant.com': {
-    password: 'password',
-    user: {
-      id: '1',
-      name: 'John Technician',
-      email: 'tech@plant.com',
-      role: 'technician',
-      plant: 'Plant A',
-      zone: 'Zone 1',
-    },
-  },
-  'supervisor@plant.com': {
-    password: 'password',
-    user: {
-      id: '2',
-      name: 'Sarah Supervisor',
-      email: 'supervisor@plant.com',
-      role: 'supervisor',
-      plant: 'Plant A',
-    },
-  },
-  'manager@plant.com': {
-    password: 'password',
-    user: {
-      id: '3',
-      name: 'Mike Manager',
-      email: 'manager@plant.com',
-      role: 'manager',
-      plant: 'All Plants',
-    },
-  },
-  'admin@plant.com': {
-    password: 'password',
-    user: {
-      id: '4',
-      name: 'Admin User',
-      email: 'admin@plant.com',
-      role: 'admin',
-      plant: 'All Plants',
-    },
-  },
-};
-
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [user, setUser] = useState<User | null>(null);
+  const [session, setSession] = useState<Session | null>(null);
   const [isLoading, setIsLoading] = useState(true);
 
   useEffect(() => {
-    // Check for stored user session
-    const storedUser = localStorage.getItem('plant-ops-user');
-    if (storedUser) {
-      setUser(JSON.parse(storedUser));
-    }
-    setIsLoading(false);
+    // Set up auth state listener
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(
+      async (event, session) => {
+        setSession(session);
+        if (session?.user) {
+          // Fetch user profile
+          const { data: profile } = await supabase
+            .from('profiles')
+            .select('*')
+            .eq('user_id', session.user.id)
+            .single();
+
+          if (profile) {
+            setUser({
+              id: profile.user_id,
+              name: profile.name,
+              email: profile.email,
+              role: profile.role as UserRole,
+              plant: profile.plant,
+              zone: profile.zone,
+              avatar: profile.avatar_url,
+            });
+          }
+        } else {
+          setUser(null);
+        }
+        setIsLoading(false);
+      }
+    );
+
+    // Get initial session
+    supabase.auth.getSession().then(({ data: { session } }) => {
+      if (session) {
+        setSession(session);
+      } else {
+        setIsLoading(false);
+      }
+    });
+
+    return () => subscription.unsubscribe();
   }, []);
 
   const login = async (email: string, password: string) => {
     setIsLoading(true);
+    const { error } = await supabase.auth.signInWithPassword({
+      email,
+      password,
+    });
     
-    // Simulate API call
-    await new Promise(resolve => setTimeout(resolve, 1000));
-    
-    const mockUser = mockUsers[email];
-    if (mockUser && mockUser.password === password) {
-      setUser(mockUser.user);
-      localStorage.setItem('plant-ops-user', JSON.stringify(mockUser.user));
-    } else {
-      throw new Error('Invalid credentials');
+    if (error) {
+      setIsLoading(false);
+      throw error;
     }
-    
-    setIsLoading(false);
   };
 
-  const logout = () => {
-    setUser(null);
-    localStorage.removeItem('plant-ops-user');
+  const signup = async (email: string, password: string, userData: { name: string; role: UserRole; plant: string; zone?: string }) => {
+    setIsLoading(true);
+    const { error } = await supabase.auth.signUp({
+      email,
+      password,
+      options: {
+        data: userData,
+        emailRedirectTo: `${window.location.origin}/dashboard`
+      }
+    });
+    
+    if (error) {
+      setIsLoading(false);
+      throw error;
+    }
+  };
+
+  const logout = async () => {
+    const { error } = await supabase.auth.signOut();
+    if (error) throw error;
   };
 
   const value = {
     user,
+    session,
     login,
+    signup,
     logout,
     isLoading,
   };
