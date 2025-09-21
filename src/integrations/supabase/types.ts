@@ -14,13 +14,473 @@ export type Database = {
   }
   public: {
     Tables: {
-      [_ in never]: never
+      activity_log: {
+        Row: {
+          action_type: string
+          created_at: string
+          description: string
+          details: Json | null
+          id: string
+          ip_address: unknown | null
+          user_id: string
+        }
+        Insert: {
+          action_type: string
+          created_at?: string
+          description: string
+          details?: Json | null
+          id?: string
+          ip_address?: unknown | null
+          user_id: string
+        }
+        Update: {
+          action_type?: string
+          created_at?: string
+          description?: string
+          details?: Json | null
+          id?: string
+          ip_address?: unknown | null
+          user_id?: string
+        }
+        Relationships: []
+      }
+      areas: {
+        Row: {
+          code: string
+          created_at: string
+          id: string
+          name: string
+          updated_at: string
+          zone_id: string
+        }
+        Insert: {
+          code: string
+          created_at?: string
+          id?: string
+          name: string
+          updated_at?: string
+          zone_id: string
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          id?: string
+          name?: string
+          updated_at?: string
+          zone_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "areas_zone_id_fkey"
+            columns: ["zone_id"]
+            isOneToOne: false
+            referencedRelation: "zones"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      checklists: {
+        Row: {
+          created_at: string
+          created_by: string
+          equipment_questions: Json
+          frequency: string
+          general_questions: Json
+          id: string
+          name: string
+          plant_id: string
+          status: string
+          type: string
+          updated_at: string
+          zone_id: string | null
+        }
+        Insert: {
+          created_at?: string
+          created_by: string
+          equipment_questions?: Json
+          frequency?: string
+          general_questions?: Json
+          id?: string
+          name: string
+          plant_id: string
+          status?: string
+          type: string
+          updated_at?: string
+          zone_id?: string | null
+        }
+        Update: {
+          created_at?: string
+          created_by?: string
+          equipment_questions?: Json
+          frequency?: string
+          general_questions?: Json
+          id?: string
+          name?: string
+          plant_id?: string
+          status?: string
+          type?: string
+          updated_at?: string
+          zone_id?: string | null
+        }
+        Relationships: [
+          {
+            foreignKeyName: "checklists_plant_id_fkey"
+            columns: ["plant_id"]
+            isOneToOne: false
+            referencedRelation: "plants"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "checklists_zone_id_fkey"
+            columns: ["zone_id"]
+            isOneToOne: false
+            referencedRelation: "zones"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      equipment: {
+        Row: {
+          area_id: string
+          created_at: string
+          equipment_no: string
+          id: string
+          name: string
+          specifications: Json | null
+          status: string
+          type: string
+          updated_at: string
+        }
+        Insert: {
+          area_id: string
+          created_at?: string
+          equipment_no: string
+          id?: string
+          name: string
+          specifications?: Json | null
+          status?: string
+          type: string
+          updated_at?: string
+        }
+        Update: {
+          area_id?: string
+          created_at?: string
+          equipment_no?: string
+          id?: string
+          name?: string
+          specifications?: Json | null
+          status?: string
+          type?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "equipment_area_id_fkey"
+            columns: ["area_id"]
+            isOneToOne: false
+            referencedRelation: "areas"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      issues: {
+        Row: {
+          area_id: string | null
+          assigned_to: string | null
+          created_at: string
+          description: string
+          equipment_no: string | null
+          id: string
+          photo_url: string | null
+          priority: string
+          reported_by: string
+          resolved_at: string | null
+          status: string
+          submission_id: string | null
+          title: string
+          updated_at: string
+        }
+        Insert: {
+          area_id?: string | null
+          assigned_to?: string | null
+          created_at?: string
+          description: string
+          equipment_no?: string | null
+          id?: string
+          photo_url?: string | null
+          priority?: string
+          reported_by: string
+          resolved_at?: string | null
+          status?: string
+          submission_id?: string | null
+          title: string
+          updated_at?: string
+        }
+        Update: {
+          area_id?: string | null
+          assigned_to?: string | null
+          created_at?: string
+          description?: string
+          equipment_no?: string | null
+          id?: string
+          photo_url?: string | null
+          priority?: string
+          reported_by?: string
+          resolved_at?: string | null
+          status?: string
+          submission_id?: string | null
+          title?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "issues_area_id_fkey"
+            columns: ["area_id"]
+            isOneToOne: false
+            referencedRelation: "areas"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "issues_submission_id_fkey"
+            columns: ["submission_id"]
+            isOneToOne: false
+            referencedRelation: "submissions"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      logbook_entries: {
+        Row: {
+          activities: string[] | null
+          attendance: Json
+          created_at: string
+          date: string
+          handover: string | null
+          id: string
+          readings: Json
+          technician_id: string
+          updated_at: string
+        }
+        Insert: {
+          activities?: string[] | null
+          attendance?: Json
+          created_at?: string
+          date: string
+          handover?: string | null
+          id?: string
+          readings?: Json
+          technician_id: string
+          updated_at?: string
+        }
+        Update: {
+          activities?: string[] | null
+          attendance?: Json
+          created_at?: string
+          date?: string
+          handover?: string | null
+          id?: string
+          readings?: Json
+          technician_id?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      notifications: {
+        Row: {
+          created_at: string
+          data: Json | null
+          id: string
+          message: string
+          read: boolean
+          title: string
+          type: string
+          user_id: string
+        }
+        Insert: {
+          created_at?: string
+          data?: Json | null
+          id?: string
+          message: string
+          read?: boolean
+          title: string
+          type: string
+          user_id: string
+        }
+        Update: {
+          created_at?: string
+          data?: Json | null
+          id?: string
+          message?: string
+          read?: boolean
+          title?: string
+          type?: string
+          user_id?: string
+        }
+        Relationships: []
+      }
+      plants: {
+        Row: {
+          code: string
+          created_at: string
+          id: string
+          location: string | null
+          name: string
+          updated_at: string
+        }
+        Insert: {
+          code: string
+          created_at?: string
+          id?: string
+          location?: string | null
+          name: string
+          updated_at?: string
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          id?: string
+          location?: string | null
+          name?: string
+          updated_at?: string
+        }
+        Relationships: []
+      }
+      profiles: {
+        Row: {
+          avatar_url: string | null
+          created_at: string
+          email: string
+          id: string
+          name: string
+          plant: string
+          role: string
+          status: string
+          updated_at: string
+          user_id: string
+          zone: string | null
+        }
+        Insert: {
+          avatar_url?: string | null
+          created_at?: string
+          email: string
+          id?: string
+          name: string
+          plant: string
+          role: string
+          status?: string
+          updated_at?: string
+          user_id: string
+          zone?: string | null
+        }
+        Update: {
+          avatar_url?: string | null
+          created_at?: string
+          email?: string
+          id?: string
+          name?: string
+          plant?: string
+          role?: string
+          status?: string
+          updated_at?: string
+          user_id?: string
+          zone?: string | null
+        }
+        Relationships: []
+      }
+      submissions: {
+        Row: {
+          checklist_id: string
+          created_at: string
+          id: string
+          responses: Json
+          reviewed_at: string | null
+          reviewed_by: string | null
+          status: string
+          submitted_at: string
+          sync_status: string
+          technician_id: string
+          updated_at: string
+        }
+        Insert: {
+          checklist_id: string
+          created_at?: string
+          id?: string
+          responses?: Json
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+          submitted_at?: string
+          sync_status?: string
+          technician_id: string
+          updated_at?: string
+        }
+        Update: {
+          checklist_id?: string
+          created_at?: string
+          id?: string
+          responses?: Json
+          reviewed_at?: string | null
+          reviewed_by?: string | null
+          status?: string
+          submitted_at?: string
+          sync_status?: string
+          technician_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "submissions_checklist_id_fkey"
+            columns: ["checklist_id"]
+            isOneToOne: false
+            referencedRelation: "checklists"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
+      zones: {
+        Row: {
+          code: string
+          created_at: string
+          id: string
+          name: string
+          plant_id: string
+          updated_at: string
+        }
+        Insert: {
+          code: string
+          created_at?: string
+          id?: string
+          name: string
+          plant_id: string
+          updated_at?: string
+        }
+        Update: {
+          code?: string
+          created_at?: string
+          id?: string
+          name?: string
+          plant_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "zones_plant_id_fkey"
+            columns: ["plant_id"]
+            isOneToOne: false
+            referencedRelation: "plants"
+            referencedColumns: ["id"]
+          },
+        ]
+      }
     }
     Views: {
       [_ in never]: never
     }
     Functions: {
-      [_ in never]: never
+      get_user_role: {
+        Args: { user_uuid: string }
+        Returns: string
+      }
     }
     Enums: {
       [_ in never]: never
