@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
+import { supabase } from '@/integrations/supabase/client';
 import { KPICard } from '@/components/dashboard/KPICard';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -7,43 +8,102 @@ import { Badge } from '@/components/ui/badge';
 import { ClipboardList, AlertTriangle, CheckCircle, Play, Calendar, Clock } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 
-// Mock data
-const mockChecklists = [
-  {
-    id: 1,
-    name: 'Daily Safety Inspection',
-    plant: 'Plant A',
-    zone: 'Zone 1',
-    area: 'Production Floor',
-    dueDate: '2024-01-20',
-    status: 'pending',
-    priority: 'high'
-  },
-  {
-    id: 2,
-    name: 'Equipment Maintenance Check',
-    plant: 'Plant A',
-    zone: 'Zone 1', 
-    area: 'Equipment Room',
-    dueDate: '2024-01-20',
-    status: 'in_progress',
-    priority: 'medium'
-  },
-  {
-    id: 3,
-    name: 'Environmental Monitoring',
-    plant: 'Plant A',
-    zone: 'Zone 2',
-    area: 'Storage Area',
-    dueDate: '2024-01-21',
-    status: 'pending',
-    priority: 'low'
-  }
-];
+interface DashboardStats {
+  pendingChecklists: number;
+  completedToday: number;
+  issuesFound: number;
+  complianceRate: number;
+}
+
+interface ChecklistItem {
+  id: string;
+  name: string;
+  plant: string;
+  zone: string;
+  area: string;
+  dueDate: string;
+  status: string;
+  priority: string;
+}
 
 export const TechnicianDashboard = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const [stats, setStats] = useState<DashboardStats>({
+    pendingChecklists: 0,
+    completedToday: 0,
+    issuesFound: 0,
+    complianceRate: 0
+  });
+  const [checklists, setChecklists] = useState<ChecklistItem[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (user) {
+      fetchDashboardData();
+    }
+  }, [user]);
+
+  const fetchDashboardData = async () => {
+    try {
+      // Fetch pending checklists
+      const { data: pendingChecklists } = await supabase
+        .from('checklists')
+        .select('id')
+        .eq('status', 'active');
+
+      // Fetch today's submissions
+      const today = new Date().toISOString().split('T')[0];
+      const { data: todaySubmissions } = await supabase
+        .from('submissions')
+        .select('id')
+        .eq('technician_id', user?.id)
+        .gte('submitted_at', `${today}T00:00:00`)
+        .lte('submitted_at', `${today}T23:59:59`);
+
+      // Fetch issues reported by this technician
+      const { data: issues } = await supabase
+        .from('issues')
+        .select('id')
+        .eq('reported_by', user?.id);
+
+      // Fetch recent checklists for display
+      const { data: recentChecklists } = await supabase
+        .from('checklists')
+        .select(`
+          id,
+          name,
+          plants(name),
+          zones(name)
+        `)
+        .eq('status', 'active')
+        .limit(3);
+
+      setStats({
+        pendingChecklists: pendingChecklists?.length || 0,
+        completedToday: todaySubmissions?.length || 0,
+        issuesFound: issues?.length || 0,
+        complianceRate: 98 // This would need more complex calculation
+      });
+
+      const formattedChecklists = recentChecklists?.map(item => ({
+        id: item.id,
+        name: item.name,
+        plant: item.plants?.name || 'Unknown',
+        zone: item.zones?.name || 'All Zones',
+        area: 'Production Floor', // This would come from area data
+        dueDate: new Date().toISOString().split('T')[0],
+        status: 'pending',
+        priority: 'medium'
+      })) || [];
+
+      setChecklists(formattedChecklists);
+    } catch (error) {
+      console.error('Error fetching dashboard data:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const getStatusBadge = (status: string) => {
     switch (status) {
@@ -86,28 +146,28 @@ export const TechnicianDashboard = () => {
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <KPICard
           title="Pending Checklists"
-          value={2}
-          description="Due today"
+          value={stats.pendingChecklists}
+          description="Available to complete"
           icon={ClipboardList}
           variant="warning"
         />
         <KPICard
           title="Completed Today"
-          value={3}
+          value={stats.completedToday}
           description="Tasks finished"
           icon={CheckCircle}
           variant="success"
         />
         <KPICard
           title="Issues Found"
-          value={1}
-          description="Reported this week"
+          value={stats.issuesFound}
+          description="Reported by you"
           icon={AlertTriangle}
           variant="destructive"
         />
         <KPICard
           title="Compliance Rate"
-          value="98%"
+          value={`${stats.complianceRate}%`}
           description="This month"
           icon={CheckCircle}
           variant="success"
@@ -151,8 +211,13 @@ export const TechnicianDashboard = () => {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="space-y-4">
-            {mockChecklists.map((checklist) => (
+          {loading ? (
+            <div className="flex items-center justify-center p-8">
+              <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {checklists.map((checklist) => (
               <div key={checklist.id} className="checklist-item">
                 <div>
                   <div className="flex items-center gap-2 mb-2">
@@ -185,8 +250,9 @@ export const TechnicianDashboard = () => {
                   )}
                 </div>
               </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>

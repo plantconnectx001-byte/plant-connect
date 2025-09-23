@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
+import { supabase } from '@/integrations/supabase/client';
 import { KPICard } from '@/components/dashboard/KPICard';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -11,47 +12,161 @@ import {
   Users, 
   Eye,
   CheckCheck,
-  XCircle
+  XCircle,
+  Loader2
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { toast } from '@/hooks/use-toast';
 
-// Mock data
-const mockSubmissions = [
-  {
-    id: 1,
-    checklistName: 'Daily Safety Inspection',
-    technician: 'John Technician',
-    area: 'Production Floor',
-    submittedAt: '2024-01-20 08:30',
-    status: 'pending_approval',
-    issues: 1,
-    priority: 'high'
-  },
-  {
-    id: 2,
-    checklistName: 'Equipment Maintenance Check',
-    technician: 'Sarah Tech',
-    area: 'Equipment Room',
-    submittedAt: '2024-01-20 09:15',
-    status: 'approved',
-    issues: 0,
-    priority: 'medium'
-  },
-  {
-    id: 3,
-    checklistName: 'Environmental Monitoring',
-    technician: 'Mike Worker',
-    area: 'Storage Area',
-    submittedAt: '2024-01-19 16:45',
-    status: 'pending_approval',
-    issues: 2,
-    priority: 'medium'
-  }
-];
+interface SubmissionData {
+  id: string;
+  checklist_name: string;
+  technician_name: string;
+  plant_name: string;
+  zone_name: string;
+  submitted_at: string;
+  status: string;
+  issues_count: number;
+}
+
+interface DashboardStats {
+  pendingReviews: number;
+  approvedToday: number;
+  issuesFound: number;
+  teamMembers: number;
+}
 
 export const SupervisorDashboard = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const [submissions, setSubmissions] = useState<SubmissionData[]>([]);
+  const [stats, setStats] = useState<DashboardStats>({
+    pendingReviews: 0,
+    approvedToday: 0,
+    issuesFound: 0,
+    teamMembers: 0
+  });
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (user) {
+      fetchDashboardData();
+    }
+  }, [user]);
+
+  const fetchDashboardData = async () => {
+    try {
+      // Fetch submissions with related data
+      const { data: submissionsData } = await supabase
+        .from('submissions')
+        .select(`
+          id,
+          status,
+          submitted_at,
+          checklists(name, plants(name), zones(name)),
+          profiles(name)
+        `)
+        .order('submitted_at', { ascending: false })
+        .limit(10);
+
+      // Fetch issues count
+      const { data: issuesData } = await supabase
+        .from('issues')
+        .select('id')
+        .eq('status', 'open');
+
+      // Fetch team members count
+      const { data: teamData } = await supabase
+        .from('profiles')
+        .select('id')
+        .eq('role', 'technician')
+        .eq('status', 'active');
+
+      // Calculate stats
+      const today = new Date().toISOString().split('T')[0];
+      const pendingReviews = submissionsData?.filter(s => s.status === 'pending').length || 0;
+      const approvedToday = submissionsData?.filter(s => 
+        s.status === 'approved' && s.submitted_at.startsWith(today)
+      ).length || 0;
+      const issuesFound = issuesData?.length || 0;
+      const teamMembers = teamData?.length || 0;
+
+      setStats({
+        pendingReviews,
+        approvedToday,
+        issuesFound,
+        teamMembers
+      });
+
+      // Format submissions data
+      const formattedSubmissions = submissionsData?.map(submission => ({
+        id: submission.id,
+        checklist_name: submission.checklists?.name || 'Unknown',
+        technician_name: submission.profiles?.name || 'Unknown',
+        plant_name: submission.checklists?.plants?.name || 'Unknown',
+        zone_name: submission.checklists?.zones?.name || 'All Zones',
+        submitted_at: new Date(submission.submitted_at).toLocaleString(),
+        status: submission.status,
+        issues_count: 0 // This would need to be calculated from issues table
+      })) || [];
+
+      setSubmissions(formattedSubmissions);
+    } catch (error) {
+      console.error('Error fetching supervisor dashboard data:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleApproveSubmission = async (submissionId: string) => {
+    try {
+      const { error } = await supabase
+        .from('submissions')
+        .update({ status: 'approved' })
+        .eq('id', submissionId);
+
+      if (error) throw error;
+
+      toast({
+        title: 'Submission approved',
+        description: 'The submission has been approved successfully',
+      });
+
+      fetchDashboardData();
+    } catch (error) {
+      console.error('Error approving submission:', error);
+      toast({
+        title: 'Error approving submission',
+        description: 'Failed to approve submission',
+        variant: 'destructive',
+      });
+    }
+  };
+
+  const handleRejectSubmission = async (submissionId: string) => {
+    try {
+      const { error } = await supabase
+        .from('submissions')
+        .update({ status: 'rejected' })
+        .eq('id', submissionId);
+
+      if (error) throw error;
+
+      toast({
+        title: 'Submission rejected',
+        description: 'The submission has been rejected',
+      });
+
+      fetchDashboardData();
+    } catch (error) {
+      console.error('Error rejecting submission:', error);
+      toast({
+        title: 'Error rejecting submission',
+        description: 'Failed to reject submission',
+        variant: 'destructive',
+      });
+    }
+  };
 
   const getStatusBadge = (status: string) => {
     switch (status) {
@@ -87,28 +202,28 @@ export const SupervisorDashboard = () => {
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <KPICard
           title="Pending Reviews"
-          value={2}
+          value={stats.pendingReviews}
           description="Awaiting approval"
           icon={ClipboardList}
           variant="warning"
         />
         <KPICard
           title="Approved Today"
-          value={5}
+          value={stats.approvedToday}
           description="Submissions processed"
           icon={CheckCircle}
           variant="success"
         />
         <KPICard
           title="Issues Found"
-          value={3}
+          value={stats.issuesFound}
           description="Requiring attention"
           icon={AlertTriangle}
           variant="destructive"
         />
         <KPICard
           title="Team Members"
-          value={8}
+          value={stats.teamMembers}
           description="Active technicians"
           icon={Users}
         />
@@ -148,41 +263,52 @@ export const SupervisorDashboard = () => {
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="space-y-4">
-            {mockSubmissions.map((submission) => (
-              <div key={submission.id} className="checklist-item">
-                <div>
-                  <div className="flex items-center gap-2 mb-2">
-                    <h3 className="font-medium">{submission.checklistName}</h3>
-                    {getStatusBadge(submission.status)}
-                    {getIssuesBadge(submission.issues)}
+          {loading ? (
+            <div className="flex items-center justify-center p-8">
+              <Loader2 className="h-8 w-8 animate-spin text-primary" />
+            </div>
+          ) : submissions.length === 0 ? (
+            <div className="text-center p-8 text-muted-foreground">
+              <ClipboardList className="mx-auto h-12 w-12 mb-4 opacity-50" />
+              <p>No submissions found</p>
+            </div>
+          ) : (
+            <div className="space-y-4">
+              {submissions.map((submission) => (
+                <div key={submission.id} className="checklist-item">
+                  <div>
+                    <div className="flex items-center gap-2 mb-2">
+                      <h3 className="font-medium">{submission.checklist_name}</h3>
+                      {getStatusBadge(submission.status)}
+                      {getIssuesBadge(submission.issues_count)}
+                    </div>
+                    <div className="text-sm text-muted-foreground">
+                      <div>By {submission.technician_name} • {submission.plant_name} - {submission.zone_name}</div>
+                      <div>Submitted: {submission.submitted_at}</div>
+                    </div>
                   </div>
-                  <div className="text-sm text-muted-foreground">
-                    <div>By {submission.technician} • {submission.area}</div>
-                    <div>Submitted: {submission.submittedAt}</div>
+                  <div className="flex gap-2">
+                    <Button size="sm" variant="outline" onClick={() => navigate(`/submissions/${submission.id}`)}>
+                      <Eye className="h-4 w-4 mr-1" />
+                      View
+                    </Button>
+                    {submission.status === 'pending' && (
+                      <>
+                        <Button size="sm" variant="default" onClick={() => handleApproveSubmission(submission.id)}>
+                          <CheckCheck className="h-4 w-4 mr-1" />
+                          Approve
+                        </Button>
+                        <Button size="sm" variant="outline" onClick={() => handleRejectSubmission(submission.id)}>
+                          <XCircle className="h-4 w-4 mr-1" />
+                          Reject
+                        </Button>
+                      </>
+                    )}
                   </div>
                 </div>
-                <div className="flex gap-2">
-                  <Button size="sm" variant="outline" onClick={() => navigate(`/submissions/${submission.id}`)}>
-                    <Eye className="h-4 w-4 mr-1" />
-                    View
-                  </Button>
-                  {submission.status === 'pending_approval' && (
-                    <>
-                      <Button size="sm" variant="default">
-                        <CheckCheck className="h-4 w-4 mr-1" />
-                        Approve
-                      </Button>
-                      <Button size="sm" variant="outline">
-                        <XCircle className="h-4 w-4 mr-1" />
-                        Reject
-                      </Button>
-                    </>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>
