@@ -62,10 +62,19 @@ export const ActivityLog = () => {
 
       if (error) throw error;
 
+      // Get user names separately
+      const userIds = [...new Set(data?.map(entry => entry.user_id).filter(Boolean))];
+      const { data: profiles } = await supabase
+        .from('profiles')
+        .select('user_id, name')
+        .in('user_id', userIds);
+
+      const profileMap = new Map(profiles?.map(p => [p.user_id, p.name]) || []);
+
       const formattedData = data?.map(entry => ({
         ...entry,
-        user_name: entry.profiles?.name || 'Unknown User',
-        ip_address: entry.ip_address || 'N/A'
+        user_name: profileMap.get(entry.user_id) || 'Unknown User',
+        ip_address: entry.ip_address?.toString() || 'N/A'
       })) || [];
 
       setActivities(formattedData);

@@ -27,10 +27,10 @@ export const LoginForm = () => {
     
     try {
       await login(email, password);
-      toast({
-        title: 'Login successful',
-        description: 'Welcome to Plant Operations System',
-      });
+                      toast({
+                        title: 'Login successful',
+                        description: 'Welcome to Plant Connect',
+                      });
     } catch (error: any) {
       toast({
         title: 'Login failed',
@@ -63,26 +63,20 @@ export const LoginForm = () => {
     }
   };
 
-  const demoAccounts = [
-    { role: 'Technician', email: 'tech@plant.com', password: 'password' },
-    { role: 'Supervisor', email: 'supervisor@plant.com', password: 'password' },
-    { role: 'Manager', email: 'manager@plant.com', password: 'password' },
-    { role: 'Admin', email: 'admin@plant.com', password: 'password' },
-  ];
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-primary-light to-accent p-4">
       <div className="w-full max-w-md space-y-6">
-        <div className="text-center">
-          <div className="flex justify-center mb-4">
-            <div className="flex items-center gap-2 px-4 py-2 bg-white rounded-lg shadow-sm">
-              <Leaf className="h-8 w-8 text-primary" />
-              <span className="text-xl font-bold text-foreground">PlantOps</span>
+          <div className="text-center">
+            <div className="flex justify-center mb-4">
+              <div className="flex items-center gap-2 px-4 py-2 bg-white rounded-lg shadow-sm">
+                <Leaf className="h-8 w-8 text-primary" />
+                <span className="text-xl font-bold text-foreground">Plant Connect</span>
+              </div>
             </div>
+            <h1 className="text-2xl font-bold text-white mb-2">Plant Connect</h1>
+            <p className="text-white/80">Digital plant operations management platform</p>
           </div>
-          <h1 className="text-2xl font-bold text-white mb-2">Plant Operations System</h1>
-          <p className="text-white/80">Digital inspection and maintenance platform</p>
-        </div>
 
         <Card className="shadow-lg">
           <CardContent className="p-6">
@@ -139,26 +133,6 @@ export const LoginForm = () => {
                   </Button>
                 </form>
 
-                <div className="mt-6 pt-6 border-t border-border">
-                  <p className="text-sm text-muted-foreground mb-3">Demo Accounts:</p>
-                  <div className="space-y-2">
-                    {demoAccounts.map((account) => (
-                      <div key={account.role} className="flex justify-between items-center text-xs">
-                        <span className="font-medium">{account.role}:</span>
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => {
-                            setEmail(account.email);
-                            setPassword(account.password);
-                          }}
-                        >
-                          Use {account.role}
-                        </Button>
-                      </div>
-                    ))}
-                  </div>
-                </div>
               </TabsContent>
 
               <TabsContent value="signup" className="space-y-4">

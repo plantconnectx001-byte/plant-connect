@@ -63,11 +63,34 @@ export const SupervisorDashboard = () => {
           id,
           status,
           submitted_at,
-          checklists(name, plants(name), zones(name)),
-          profiles(name)
+          technician_id,
+          checklists(name, plant_id, zone_id)
         `)
         .order('submitted_at', { ascending: false })
         .limit(10);
+
+      // Get user names, plants, and zones separately
+      const userIds = [...new Set(submissionsData?.map(s => s.technician_id).filter(Boolean))];
+      const { data: profiles } = await supabase
+        .from('profiles')
+        .select('user_id, name')
+        .in('user_id', userIds);
+
+      const plantIds = [...new Set(submissionsData?.map(s => s.checklists?.plant_id).filter(Boolean))];
+      const { data: plants } = await supabase
+        .from('plants')
+        .select('id, name')
+        .in('id', plantIds);
+
+      const zoneIds = [...new Set(submissionsData?.map(s => s.checklists?.zone_id).filter(Boolean))];
+      const { data: zones } = await supabase
+        .from('zones')
+        .select('id, name')
+        .in('id', zoneIds);
+
+      const profileMap = new Map(profiles?.map(p => [p.user_id, p.name]) || []);
+      const plantMap = new Map(plants?.map(p => [p.id, p.name]) || []);
+      const zoneMap = new Map(zones?.map(z => [z.id, z.name]) || []);
 
       // Fetch issues count
       const { data: issuesData } = await supabase
@@ -102,9 +125,9 @@ export const SupervisorDashboard = () => {
       const formattedSubmissions = submissionsData?.map(submission => ({
         id: submission.id,
         checklist_name: submission.checklists?.name || 'Unknown',
-        technician_name: submission.profiles?.name || 'Unknown',
-        plant_name: submission.checklists?.plants?.name || 'Unknown',
-        zone_name: submission.checklists?.zones?.name || 'All Zones',
+        technician_name: profileMap.get(submission.technician_id) || 'Unknown',
+        plant_name: plantMap.get(submission.checklists?.plant_id) || 'Unknown',
+        zone_name: submission.checklists?.zone_id ? zoneMap.get(submission.checklists.zone_id) || 'Unknown Zone' : 'All Zones',
         submitted_at: new Date(submission.submitted_at).toLocaleString(),
         status: submission.status,
         issues_count: 0 // This would need to be calculated from issues table
