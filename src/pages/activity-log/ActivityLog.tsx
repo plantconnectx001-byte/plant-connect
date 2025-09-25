@@ -46,10 +46,7 @@ export const ActivityLog = () => {
 
       let query = supabase
         .from('activity_log')
-        .select(`
-          *,
-          profiles(name)
-        `, { count: 'exact' })
+        .select('*', { count: 'exact' })
         .gte('created_at', `${startDateStr}T00:00:00`)
         .order('created_at', { ascending: false })
         .range((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage - 1);

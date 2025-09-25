@@ -2,7 +2,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, Navigate } from "react-router-dom";
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from "react-router-dom";
 import { AuthProvider, useAuth } from "@/contexts/AuthContext";
 import { LoginForm } from "@/components/auth/LoginForm";
 import { AppLayout } from "@/components/layout/AppLayout";
@@ -16,13 +16,28 @@ import { Logbook } from "@/pages/logbook/Logbook";
 import { Submissions } from "@/pages/submissions/Submissions";
 import { Issues } from "@/pages/issues/Issues";
 import { UserManagement } from "@/pages/users/UserManagement";
+import { Locations } from "@/pages/locations/Locations";
+import { Equipment } from "@/pages/equipment/Equipment";
+import { ActivityLog as OriginalActivityLog } from "@/pages/activity-log/ActivityLog";
+import { Settings } from "@/pages/settings/Settings";
+import { ChecklistLibrary } from "@/pages/checklist-library/ChecklistLibrary";
+import { ChecklistEditor } from "@/pages/checklist-library/ChecklistEditor";
+import { ChecklistAssignments } from "@/pages/checklist-library/ChecklistAssignments";
+import { TeamManagement } from "@/pages/team/TeamManagement";
+import { ActivityLog } from "@/pages/activity/ActivityLog";
+import { TeamStructure } from "@/pages/admin/TeamStructure";
+import { UserProfile } from "@/pages/profile/UserProfile";
+import { DeactivatedUser } from "@/pages/auth/DeactivatedUser";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
 
 const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
   const { user, isLoading } = useAuth();
-  
+  const location = useLocation();
+
+  console.log('[Route] ProtectedRoute render', { pathname: location.pathname, isLoading, hasUser: !!user });
+
   if (isLoading) {
     return (
       <div className="min-h-screen flex items-center justify-center">
@@ -30,12 +45,37 @@ const ProtectedRoute = ({ children }: { children: React.ReactNode }) => {
       </div>
     );
   }
-  
+
   if (!user) {
-    return <LoginForm />;
+    console.log('[Route] ProtectedRoute no user -> redirect to /login', { from: location.pathname });
+    return <Navigate to="/login" replace state={{ from: location }} />;
   }
-  
+
+  console.log('[Route] ProtectedRoute authorized, rendering children');
   return <AppLayout>{children}</AppLayout>;
+};
+
+const LoginRoute = () => {
+  const { user, isLoading } = useAuth();
+  const location = useLocation() as any;
+
+  console.log('[Route] LoginRoute render', { isLoading, hasUser: !!user, from: location?.state?.from?.pathname });
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen flex items-center justify-center">
+        <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary"></div>
+      </div>
+    );
+  }
+
+  if (user) {
+    const redirectTo = location?.state?.from?.pathname || "/dashboard";
+    console.log('[Route] LoginRoute has user -> redirect', { redirectTo });
+    return <Navigate to={redirectTo} replace />;
+  }
+
+  return <LoginForm />;
 };
 
 const DashboardRouter = () => {
@@ -43,6 +83,7 @@ const DashboardRouter = () => {
   
   if (!user) return null;
   
+  console.log('[Route] DashboardRouter select by role', { role: user.role });
   switch (user.role) {
     case 'technician':
       return <TechnicianDashboard />;
@@ -53,6 +94,7 @@ const DashboardRouter = () => {
     case 'admin':
       return <AdminDashboard />;
     default:
+      console.warn('[Route] Unknown role, redirecting to /404', { role: (user as any).role });
       return <Navigate to="/404" replace />;
   }
 };
@@ -66,6 +108,7 @@ const App = () => (
         <BrowserRouter>
           <Routes>
             <Route path="/" element={<Navigate to="/dashboard" replace />} />
+            <Route path="/login" element={<LoginRoute />} />
             <Route 
               path="/dashboard" 
               element={
@@ -148,10 +191,7 @@ const App = () => (
               path="/locations" 
               element={
                 <ProtectedRoute>
-                  <div className="p-6">
-                    <h1 className="text-2xl font-bold">Location Management</h1>
-                    <p className="text-muted-foreground">Manage plants, zones, and areas</p>
-                  </div>
+                  <Locations />
                 </ProtectedRoute>
               } 
             />
@@ -159,10 +199,7 @@ const App = () => (
               path="/equipment" 
               element={
                 <ProtectedRoute>
-                  <div className="p-6">
-                    <h1 className="text-2xl font-bold">Equipment Management</h1>
-                    <p className="text-muted-foreground">Manage equipment inventory</p>
-                  </div>
+                  <Equipment />
                 </ProtectedRoute>
               } 
             />
@@ -170,10 +207,31 @@ const App = () => (
               path="/checklist-library" 
               element={
                 <ProtectedRoute>
-                  <div className="p-6">
-                    <h1 className="text-2xl font-bold">Checklist Library</h1>
-                    <p className="text-muted-foreground">Manage checklist templates</p>
-                  </div>
+                  <ChecklistLibrary />
+                </ProtectedRoute>
+              } 
+            />
+            <Route 
+              path="/checklist-library/new" 
+              element={
+                <ProtectedRoute>
+                  <ChecklistEditor />
+                </ProtectedRoute>
+              } 
+            />
+            <Route 
+              path="/checklist-library/:id/edit" 
+              element={
+                <ProtectedRoute>
+                  <ChecklistEditor />
+                </ProtectedRoute>
+              } 
+            />
+            <Route 
+              path="/checklist-assignments" 
+              element={
+                <ProtectedRoute>
+                  <ChecklistAssignments />
                 </ProtectedRoute>
               } 
             />
@@ -181,10 +239,39 @@ const App = () => (
               path="/activity-log" 
               element={
                 <ProtectedRoute>
-                  <div className="p-6">
-                    <h1 className="text-2xl font-bold">Activity Log</h1>
-                    <p className="text-muted-foreground">View system activity logs</p>
-                  </div>
+                  <OriginalActivityLog />
+                </ProtectedRoute>
+              } 
+            />
+            <Route 
+              path="/team-management" 
+              element={
+                <ProtectedRoute>
+                  <TeamManagement />
+                </ProtectedRoute>
+              } 
+            />
+            <Route 
+              path="/team-structure" 
+              element={
+                <ProtectedRoute>
+                  <TeamStructure />
+                </ProtectedRoute>
+              } 
+            />
+            <Route 
+              path="/activity" 
+              element={
+                <ProtectedRoute>
+                  <ActivityLog />
+                </ProtectedRoute>
+              } 
+            />
+            <Route 
+              path="/profile" 
+              element={
+                <ProtectedRoute>
+                  <UserProfile />
                 </ProtectedRoute>
               } 
             />
@@ -192,13 +279,11 @@ const App = () => (
               path="/settings" 
               element={
                 <ProtectedRoute>
-                  <div className="p-6">
-                    <h1 className="text-2xl font-bold">Settings</h1>
-                    <p className="text-muted-foreground">Configure system settings</p>
-                  </div>
+                  <Settings />
                 </ProtectedRoute>
               } 
             />
+            <Route path="/deactivated" element={<DeactivatedUser />} />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </BrowserRouter>

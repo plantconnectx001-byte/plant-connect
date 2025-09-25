@@ -25,52 +25,57 @@ export const KPICard: React.FC<KPICardProps> = ({
   const getVariantClasses = () => {
     switch (variant) {
       case 'success':
-        return 'border-success/20 bg-success/5';
+        return 'bg-gradient-to-br from-emerald-50 to-emerald-100/50 dark:from-emerald-900/20 dark:to-emerald-900/10';
       case 'warning':
-        return 'border-warning/20 bg-warning/5';
+        return 'bg-gradient-to-br from-amber-50 to-amber-100/50 dark:from-amber-900/20 dark:to-amber-900/10';
       case 'destructive':
-        return 'border-destructive/20 bg-destructive/5';
+        return 'bg-gradient-to-br from-rose-50 to-rose-100/50 dark:from-rose-900/20 dark:to-rose-900/10';
       default:
-        return '';
+        return 'bg-gradient-to-br from-muted to-background';
     }
   };
 
-  const getValueClasses = () => {
+  const getAccentClasses = () => {
     switch (variant) {
       case 'success':
-        return 'text-success';
+        return 'text-emerald-600 dark:text-emerald-400';
       case 'warning':
-        return 'text-warning-foreground';
+        return 'text-amber-600 dark:text-amber-400';
       case 'destructive':
-        return 'text-destructive';
+        return 'text-rose-600 dark:text-rose-400';
       default:
-        return 'text-foreground';
+        return 'text-primary';
     }
   };
 
+  const getTrendClasses = () => (trend?.isUpward ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300' : 'bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-300');
+
   return (
-    <Card className={`kpi-card ${getVariantClasses()}`}>
+    <Card className={`rounded-2xl shadow-sm hover:shadow-md transition-shadow border-border/60 ${getVariantClasses()}`}>
       <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-        <CardTitle className="text-sm font-medium">{title}</CardTitle>
-        {Icon && <Icon className="h-4 w-4 text-muted-foreground" />}
-      </CardHeader>
-      <CardContent>
-        <div className={`text-2xl font-bold ${getValueClasses()}`}>
-          {value}
-        </div>
-        {description && (
-          <CardDescription className="mt-1">
-            {description}
-          </CardDescription>
-        )}
-        {trend && (
-          <div className="flex items-center mt-2 text-xs">
-            <span className={trend.isUpward ? 'text-success' : 'text-destructive'}>
-              {trend.isUpward ? '↗' : '↙'} {Math.abs(trend.value)}%
-            </span>
-            <span className="text-muted-foreground ml-1">from last month</span>
+        <CardTitle className="text-xs font-medium text-muted-foreground">{title}</CardTitle>
+        {Icon && (
+          <div className={`h-9 w-9 rounded-xl bg-background/70 backdrop-blur flex items-center justify-center border border-border/50 ${getAccentClasses()}`}>
+            <Icon className="h-4 w-4" />
           </div>
         )}
+      </CardHeader>
+      <CardContent>
+        <div className="flex items-end justify-between gap-4">
+          <div>
+            <div className={`text-3xl font-bold leading-tight ${getAccentClasses()}`}>{value}</div>
+            {description && (
+              <CardDescription className="mt-1">
+                {description}
+              </CardDescription>
+            )}
+          </div>
+          {trend && (
+            <div className={`px-2.5 py-1 rounded-full text-xs font-medium ${getTrendClasses()}`}>
+              {trend.isUpward ? '↑' : '↓'} {Math.abs(trend.value)}%
+            </div>
+          )}
+        </div>
       </CardContent>
     </Card>
   );

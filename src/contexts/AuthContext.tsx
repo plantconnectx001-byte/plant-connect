@@ -37,51 +37,176 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [user, setUser] = useState<User | null>(null);
   const [session, setSession] = useState<Session | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [authInitialized, setAuthInitialized] = useState(false);
 
   useEffect(() => {
-    // Set up auth state listener
-    const { data: { subscription } } = supabase.auth.onAuthStateChange(
-      async (event, session) => {
-        setSession(session);
-        if (session?.user) {
-          // Fetch user profile
-          const { data: profile } = await supabase
-            .from('profiles')
-            .select('*')
-            .eq('user_id', session.user.id)
-            .single();
+    let isMounted = true;
 
-          if (profile) {
-            setUser({
-              id: profile.user_id,
-              name: profile.name,
-              email: profile.email,
-              role: profile.role as UserRole,
-              plant: profile.plant,
-              zone: profile.zone,
-              avatar: profile.avatar_url,
-            });
+    console.log('[Auth] useEffect mount: starting auth initialization');
+
+    // Check if we're online
+    const isOnline = navigator.onLine;
+    if (!isOnline) {
+      console.warn('App is offline - using cached session if available');
+    }
+
+    // Helper: build provisional user from session metadata
+    const buildProvisionalUser = (s: Session): User => {
+      const meta: any = s.user?.user_metadata || {};
+      const provisional: User = {
+        id: s.user.id,
+        name: meta.name || s.user.email?.split('@')[0] || 'User',
+        email: s.user.email || '',
+        role: (meta.role as UserRole) || 'technician',
+        plant: meta.plant || 'Unknown',
+        zone: meta.zone,
+        avatar: meta.avatar_url,
+      };
+      console.log('[Auth] Built provisional user from metadata', provisional);
+      return provisional;
+    };
+
+    // Function to fetch user profile with retry and timeout
+    const fetchUserProfile = async (userId: string, retryCount = 0, timeoutMs = 5000) => {
+      console.log('[Auth] fetchUserProfile called', { userId, retryCount, timeoutMs });
+      try {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => {
+          console.warn('[Auth] fetchUserProfile timed out');
+          controller.abort();
+        }, timeoutMs);
+
+        const { data: profile, error } = await supabase
+          .from('profiles')
+          .select('*')
+          .eq('user_id', userId)
+          .single();
+
+        clearTimeout(timeout);
+
+        if (error) {
+          console.error('[Auth] Error fetching user profile:', error);
+          
+          // Retry once if it's a network error and we haven't retried yet
+          if (retryCount === 0 && (error.message.includes('network') || error.message.includes('fetch'))) {
+            console.warn('[Auth] Retrying fetchUserProfile due to network error');
+            setTimeout(() => {
+              if (isMounted) {
+                fetchUserProfile(userId, 1, timeoutMs);
+              }
+            }, 1000);
+            return;
           }
-        } else {
-          setUser(null);
+          
+          return; // keep provisional user on error
         }
-        setIsLoading(false);
-      }
-    );
 
-    // Get initial session
-    supabase.auth.getSession().then(({ data: { session } }) => {
-      if (session) {
-        setSession(session);
+        if (profile && isMounted) {
+          // Check if user is deactivated
+          if (profile.status === 'inactive') {
+            console.log('[Auth] User is deactivated, redirecting to deactivated page');
+            setUser(null);
+            window.location.href = '/deactivated';
+            return;
+          }
+
+          const nextUser: User = {
+            id: profile.user_id,
+            name: profile.name,
+            email: profile.email,
+            role: profile.role as UserRole,
+            plant: profile.plant,
+            zone: profile.zone,
+            avatar: profile.avatar_url,
+          };
+          console.log('[Auth] Profile loaded, updating user', nextUser);
+          setUser(nextUser);
+        } else {
+          console.log('[Auth] No profile found for userId', userId);
+        }
+      } catch (error) {
+        console.error('[Auth] Exception fetching user profile:', error);
+      }
+    };
+
+    // Function to handle auth state changes
+    const handleAuthStateChange = async (event: string, s: Session | null) => {
+      if (!isMounted) return;
+      console.log('[Auth] onAuthStateChange event:', event, { hasSession: !!s, userId: s?.user?.id });
+
+      setSession(s);
+      
+      if (s?.user) {
+        // Set provisional user immediately to avoid blocking UI
+        const provisional = buildProvisionalUser(s);
+        setUser(provisional);
+        // Kick off profile fetch in background without awaiting
+        fetchUserProfile(s.user.id);
       } else {
-        setIsLoading(false);
+        console.log('[Auth] No session user, clearing user');
+        setUser(null);
       }
-    });
+      
+      if (isMounted) {
+        console.log('[Auth] onAuthStateChange complete, setting isLoading=false');
+        setIsLoading(false);
+        setAuthInitialized(true);
+      }
+    };
 
-    return () => subscription.unsubscribe();
+    // Set up auth state listener
+    const { data: { subscription } } = supabase.auth.onAuthStateChange(handleAuthStateChange);
+    console.log('[Auth] Subscribed to onAuthStateChange');
+
+    // Get initial session and fetch profile if exists
+    const initializeAuth = async () => {
+      console.log('[Auth] initializeAuth: fetching session');
+      try {
+        const { data: { session: s }, error } = await supabase.auth.getSession();
+        
+        if (error) {
+          console.error('[Auth] Error getting session:', error);
+          if (isMounted) {
+            setIsLoading(false);
+            setAuthInitialized(true);
+          }
+          return;
+        }
+
+        console.log('[Auth] getSession result', { hasSession: !!s, userId: s?.user?.id });
+        if (s?.user && isMounted) {
+          setSession(s);
+          const provisional = buildProvisionalUser(s);
+          setUser(provisional);
+          // Background profile fetch; do not await
+          fetchUserProfile(s.user.id);
+        }
+        
+        if (isMounted) {
+          console.log('[Auth] initializeAuth complete, setting isLoading=false');
+          setIsLoading(false);
+          setAuthInitialized(true);
+        }
+      } catch (error) {
+        console.error('[Auth] Exception initializing auth:', error);
+        if (isMounted) {
+          setIsLoading(false);
+          setAuthInitialized(true);
+        }
+      }
+    };
+
+    initializeAuth();
+
+    return () => {
+      isMounted = false;
+      subscription.unsubscribe();
+      console.log('[Auth] useEffect cleanup: unsubscribed from onAuthStateChange');
+    };
   }, []);
 
   const login = async (email: string, password: string) => {
+    console.log('[Auth] login called', { email });
     setIsLoading(true);
     const { error } = await supabase.auth.signInWithPassword({
       email,
@@ -89,12 +214,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
     
     if (error) {
+      console.error('[Auth] login error', error);
       setIsLoading(false);
       throw error;
+    } else {
+      console.log('[Auth] login success (onAuthStateChange will handle user)');
     }
   };
 
   const signup = async (email: string, password: string, userData: { name: string; role: UserRole; plant: string; zone?: string }) => {
+    console.log('[Auth] signup called', { email, userData });
     setIsLoading(true);
     const { error } = await supabase.auth.signUp({
       email,
@@ -106,14 +235,23 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     });
     
     if (error) {
+      console.error('[Auth] signup error', error);
       setIsLoading(false);
       throw error;
+    } else {
+      console.log('[Auth] signup success (verify email may be required)');
     }
   };
 
   const logout = async () => {
+    console.log('[Auth] logout called');
     const { error } = await supabase.auth.signOut();
-    if (error) throw error;
+    if (error) {
+      console.error('[Auth] logout error', error);
+      throw error;
+    } else {
+      console.log('[Auth] logout success');
+    }
   };
 
   const value = {
@@ -124,6 +262,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     logout,
     isLoading,
   };
+
+  console.log('[Auth] Provider render', { hasUser: !!user, isLoading });
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };

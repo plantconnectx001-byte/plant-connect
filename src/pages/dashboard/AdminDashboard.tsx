@@ -15,6 +15,8 @@ import {
   ShieldCheck
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
+import { ChartContainer, ChartTooltip, ChartTooltipContent, ChartLegend, ChartLegendContent } from '@/components/ui/chart';
+import { Line, LineChart, XAxis, YAxis, CartesianGrid, PieChart, Pie, Cell } from 'recharts';
 
 // Mock data
 const mockRecentActivity = [
@@ -59,6 +61,22 @@ const mockUserBreakdown = [
   { role: 'Admins', count: 2, active: 2 },
 ];
 
+const issuesByDay = [
+  { day: 'Mon', issues: 8 },
+  { day: 'Tue', issues: 9 },
+  { day: 'Wed', issues: 15 },
+  { day: 'Thu', issues: 12 },
+  { day: 'Fri', issues: 22 },
+  { day: 'Sat', issues: 28 },
+  { day: 'Sun', issues: 26 },
+];
+
+const userBreakdownPie = [
+  { name: 'Technician', value: 60, color: '#6366F1' },
+  { name: 'Supervisor', value: 30, color: '#22C55E' },
+  { name: 'Manager', value: 20, color: '#F59E0B' },
+];
+
 export const AdminDashboard = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
@@ -75,149 +93,137 @@ export const AdminDashboard = () => {
 
   return (
     <div className="space-y-6 fade-in">
-      <div>
-        <h1 className="text-3xl font-bold text-foreground">
-          System Administration
-        </h1>
-        <p className="text-muted-foreground">
-          Manage users, content, and system configuration
-        </p>
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h1 className="text-3xl font-bold text-foreground">Admin Dashboard</h1>
+          <p className="text-muted-foreground">Updated today at 10:32 AM</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Button onClick={() => navigate('/users')} className="rounded-xl">
+            Create User
+          </Button>
+          <Button variant="outline" onClick={() => navigate('/checklist-library')} className="rounded-xl">
+            Create Checklist template
+          </Button>
+        </div>
       </div>
 
       {/* KPI Cards */}
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <KPICard
-          title="Total Users"
-          value={35}
-          description="System-wide"
+          title="Active Users"
+          value={1245}
+          description={<span><span className="text-success">↑ 40%</span> vs last week</span> as any}
           icon={Users}
-          trend={{ value: 6, isUpward: true }}
+          trend={{ value: 40, isUpward: true }}
+          variant="success"
         />
         <KPICard
-          title="Active Checklists"
-          value={12}
-          description="In library"
+          title="Checklists in Progress"
+          value={312}
+          description={<span><span className="text-destructive">↓ 10%</span> vs last week</span> as any}
           icon={ClipboardList}
-        />
-        <KPICard
-          title="Issues Reported"
-          value={25}
-          description="This month"
-          icon={AlertTriangle}
+          trend={{ value: 10, isUpward: false }}
           variant="warning"
         />
         <KPICard
-          title="System Health"
-          value="99%"
-          description="Uptime"
+          title="Completed Checklists"
+          value={890}
+          description={<span className="text-muted-foreground">4,350 completed this week</span> as any}
           icon={Database}
           variant="success"
         />
+        <KPICard
+          title="Issues Reported"
+          value={74}
+          description={<span className="text-muted-foreground">402 issues this week</span> as any}
+          icon={AlertTriangle}
+          variant="destructive"
+        />
       </div>
 
-      {/* Quick Actions */}
-      <Card>
+      <div className="grid gap-6 md:grid-cols-2">
+        {/* Issues by Time (Line) */}
+        <Card className="rounded-2xl shadow-sm">
+          <CardHeader>
+            <CardTitle>Issues by Time</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ChartContainer
+              className="h-64"
+              config={{
+                issues: { label: 'Issues', color: 'hsl(var(--primary))' },
+              }}
+            >
+              <LineChart data={issuesByDay}>
+                <CartesianGrid strokeDasharray="3 3" />
+                <XAxis dataKey="day" />
+                <YAxis />
+                <ChartTooltip content={<ChartTooltipContent />} />
+                <Line type="monotone" dataKey="issues" stroke="var(--color-issues)" strokeWidth={2} dot={false} />
+              </LineChart>
+            </ChartContainer>
+          </CardContent>
+        </Card>
+
+        {/* User Breakdown (Pie) */}
+        <Card className="rounded-2xl shadow-sm">
+          <CardHeader>
+            <CardTitle>User Breakdown</CardTitle>
+          </CardHeader>
+          <CardContent>
+            <ChartContainer
+              className="h-64"
+              config={{
+                Technician: { label: 'Technician', color: '#6366F1' },
+                Supervisor: { label: 'Supervisor', color: '#22C55E' },
+                Manager: { label: 'Manager', color: '#F59E0B' },
+              }}
+            >
+              <PieChart>
+                <Pie data={userBreakdownPie} dataKey="value" nameKey="name" outerRadius={90} innerRadius={60} stroke="none">
+                  {userBreakdownPie.map((entry, index) => (
+                    <Cell key={`cell-${index}`} fill={entry.color} />
+                  ))}
+                </Pie>
+                <ChartLegend content={<ChartLegendContent />} />
+                <ChartTooltip content={<ChartTooltipContent hideIndicator />} />
+              </PieChart>
+            </ChartContainer>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Recent Activity */}
+      <Card className="rounded-2xl shadow-sm">
         <CardHeader>
-          <CardTitle>Administration Tools</CardTitle>
-          <CardDescription>
-            Quick access to system management functions
-          </CardDescription>
+          <CardTitle className="flex items-center gap-2">
+            <Activity className="h-5 w-5" />
+            Recent User Activity
+          </CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-            <Button onClick={() => navigate('/users')} className="flex items-center gap-2 h-auto p-4 flex-col">
-              <Users className="h-6 w-6" />
-              Manage Users
-            </Button>
-            <Button variant="outline" onClick={() => navigate('/locations')} className="flex items-center gap-2 h-auto p-4 flex-col">
-              <Database className="h-6 w-6" />
-              Locations
-            </Button>
-            <Button variant="outline" onClick={() => navigate('/checklist-library')} className="flex items-center gap-2 h-auto p-4 flex-col">
-              <ClipboardList className="h-6 w-6" />
-              Checklists
-            </Button>
-            <Button variant="outline" onClick={() => navigate('/settings')} className="flex items-center gap-2 h-auto p-4 flex-col">
-              <Settings className="h-6 w-6" />
-              Settings
-            </Button>
+          <div className="space-y-4">
+            {mockRecentActivity.map((activity) => (
+              <div key={activity.id} className="flex items-start gap-3 p-3 border border-border rounded-xl">
+                <div className="mt-0.5">
+                  {getActivityIcon(activity.type)}
+                </div>
+                <div className="flex-1 min-w-0">
+                  <div className="text-sm">
+                    <span className="font-medium">{activity.user}</span>
+                    {' '}{activity.action}{' '}
+                    <span className="font-medium">{activity.target}</span>
+                  </div>
+                  <div className="text-xs text-muted-foreground mt-1">
+                    {activity.timestamp}
+                  </div>
+                </div>
+              </div>
+            ))}
           </div>
         </CardContent>
       </Card>
-
-      <div className="grid gap-6 md:grid-cols-2">
-        {/* User Breakdown */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Users className="h-5 w-5" />
-              User Breakdown
-            </CardTitle>
-            <CardDescription>
-              User distribution by role and activity status
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-4">
-              {mockUserBreakdown.map((roleData) => (
-                <div key={roleData.role} className="flex items-center justify-between p-3 border border-border rounded-lg">
-                  <div>
-                    <h3 className="font-medium">{roleData.role}</h3>
-                    <div className="text-sm text-muted-foreground">
-                      {roleData.active} of {roleData.count} active
-                    </div>
-                  </div>
-                  <div className="text-right">
-                    <div className="text-2xl font-bold">{roleData.count}</div>
-                    <Badge className={roleData.active === roleData.count ? 'status-approved' : 'bg-warning/10 text-warning-foreground border-warning/20'}>
-                      {Math.round((roleData.active / roleData.count) * 100)}%
-                    </Badge>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </CardContent>
-        </Card>
-
-        {/* Recent Activity */}
-        <Card>
-          <CardHeader>
-            <CardTitle className="flex items-center gap-2">
-              <Activity className="h-5 w-5" />
-              Recent Activity
-            </CardTitle>
-            <CardDescription>
-              Latest system events and user actions
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <div className="space-y-4">
-              {mockRecentActivity.map((activity) => (
-                <div key={activity.id} className="flex items-start gap-3 p-3 border border-border rounded-lg">
-                  <div className="mt-0.5">
-                    {getActivityIcon(activity.type)}
-                  </div>
-                  <div className="flex-1 min-w-0">
-                    <div className="text-sm">
-                      <span className="font-medium">{activity.user}</span>
-                      {' '}{activity.action}{' '}
-                      <span className="font-medium">{activity.target}</span>
-                    </div>
-                    <div className="text-xs text-muted-foreground mt-1">
-                      {activity.timestamp}
-                    </div>
-                  </div>
-                </div>
-              ))}
-            </div>
-            <div className="mt-4 pt-4 border-t border-border">
-              <Button variant="outline" onClick={() => navigate('/activity-log')} className="w-full">
-                View Full Activity Log
-              </Button>
-            </div>
-          </CardContent>
-        </Card>
-      </div>
     </div>
   );
 };
