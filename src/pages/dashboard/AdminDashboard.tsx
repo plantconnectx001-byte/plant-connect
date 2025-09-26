@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuth } from '@/contexts/AuthContext';
+import { supabase } from '@/integrations/supabase/client';
 import { KPICard } from '@/components/dashboard/KPICard';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -12,74 +13,294 @@ import {
   Plus,
   Settings,
   Database,
-  ShieldCheck
+  ShieldCheck,
+  Loader2
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { ChartContainer, ChartTooltip, ChartTooltipContent, ChartLegend, ChartLegendContent } from '@/components/ui/chart';
 import { Line, LineChart, XAxis, YAxis, CartesianGrid, PieChart, Pie, Cell } from 'recharts';
 
-// Mock data
-const mockRecentActivity = [
-  {
-    id: 1,
-    user: 'John Technician',
-    action: 'Completed checklist',
-    target: 'Daily Safety Inspection',
-    timestamp: '2024-01-20 10:30:00',
-    type: 'completion'
-  },
-  {
-    id: 2,
-    user: 'Sarah Supervisor',
-    action: 'Approved submission',
-    target: 'Equipment Maintenance Check',
-    timestamp: '2024-01-20 10:15:00',
-    type: 'approval'
-  },
-  {
-    id: 3,
-    user: 'Admin User',
-    action: 'Created new user',
-    target: 'Mike Technician',
-    timestamp: '2024-01-20 09:45:00',
-    type: 'user_management'
-  },
-  {
-    id: 4,
-    user: 'Tech Support',
-    action: 'Updated checklist',
-    target: 'Environmental Monitoring',
-    timestamp: '2024-01-20 09:30:00',
-    type: 'system'
-  }
-];
+interface DashboardStats {
+  totalUsers: number;
+  activeUsers: number;
+  totalChecklists: number;
+  pendingSubmissions: number;
+  totalIssues: number;
+}
 
-const mockUserBreakdown = [
-  { role: 'Technicians', count: 24, active: 22 },
-  { role: 'Supervisors', count: 6, active: 6 },
-  { role: 'Managers', count: 3, active: 3 },
-  { role: 'Admins', count: 2, active: 2 },
-];
+interface RecentActivity {
+  id: string;
+  user_name: string;
+  action_type: string;
+  description: string;
+  created_at: string;
+}
 
-const issuesByDay = [
-  { day: 'Mon', issues: 8 },
-  { day: 'Tue', issues: 9 },
-  { day: 'Wed', issues: 15 },
-  { day: 'Thu', issues: 12 },
-  { day: 'Fri', issues: 22 },
-  { day: 'Sat', issues: 28 },
-  { day: 'Sun', issues: 26 },
-];
+interface UserBreakdown {
+  role: string;
+  count: number;
+  active: number;
+}
 
-const userBreakdownPie = [
-  { name: 'Technician', value: 60, color: '#6366F1' },
-  { name: 'Supervisor', value: 30, color: '#22C55E' },
-  { name: 'Manager', value: 20, color: '#F59E0B' },
-];
+interface IssuesByDay {
+  day: string;
+  issues: number;
+}
 
 export const AdminDashboard = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
+  const [stats, setStats] = useState<DashboardStats>({
+    totalUsers: 0,
+    activeUsers: 0,
+    totalChecklists: 0,
+    pendingSubmissions: 0,
+    totalIssues: 0
+  });
+  const [recentActivity, setRecentActivity] = useState<RecentActivity[]>([]);
+  const [userBreakdown, setUserBreakdown] = useState<UserBreakdown[]>([]);
+  const [issuesByDay, setIssuesByDay] = useState<IssuesByDay[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    if (user?.role === 'admin') {
+      fetchDashboardData();
+    }
+  }, [user]);
+
+  // Set up real-time subscription for dashboard updates
+  useEffect(() => {
+    if (user?.role === 'admin') {
+      const subscription = supabase
+        .channel('dashboard_updates')
+        .on('postgres_changes', 
+          { 
+            event: 'INSERT', 
+            schema: 'public', 
+            table: 'activity_log' 
+          }, 
+          (payload) => {
+            console.log('Dashboard: New activity detected:', payload);
+            // Refresh dashboard data when new activities are added
+            fetchDashboardData();
+          }
+        )
+        .on('postgres_changes', 
+          { 
+            event: 'INSERT', 
+            schema: 'public', 
+            table: 'profiles' 
+          }, 
+          (payload) => {
+            console.log('Dashboard: New user detected:', payload);
+            fetchDashboardData();
+          }
+        )
+        .on('postgres_changes', 
+          { 
+            event: 'INSERT', 
+            schema: 'public', 
+            table: 'checklists' 
+          }, 
+          (payload) => {
+            console.log('Dashboard: New checklist detected:', payload);
+            fetchDashboardData();
+          }
+        )
+        .subscribe((status) => {
+          console.log('Dashboard subscription status:', status);
+        });
+
+      // Also set up a periodic refresh every 60 seconds as a fallback
+      const interval = setInterval(() => {
+        console.log('Periodic refresh of dashboard');
+        fetchDashboardData();
+      }, 60000);
+
+      return () => {
+        subscription.unsubscribe();
+        clearInterval(interval);
+      };
+    }
+  }, [user]);
+
+  const getIssuesByDay = async () => {
+    try {
+      // Get issues from the last 7 days
+      const sevenDaysAgo = new Date();
+      sevenDaysAgo.setDate(sevenDaysAgo.getDate() - 7);
+      
+      const { data: issues, error } = await supabase
+        .from('issues')
+        .select('created_at')
+        .gte('created_at', sevenDaysAgo.toISOString())
+        .order('created_at', { ascending: true });
+
+      if (error) {
+        console.error('Error fetching issues by day:', error);
+        return [];
+      }
+
+      // Group issues by day
+      const issuesByDay = issues?.reduce((acc, issue) => {
+        const day = new Date(issue.created_at).toLocaleDateString('en-US', { weekday: 'short' });
+        const existingDay = acc.find(d => d.day === day);
+        if (existingDay) {
+          existingDay.issues += 1;
+        } else {
+          acc.push({ day, issues: 1 });
+        }
+        return acc;
+      }, [] as { day: string; issues: number }[]) || [];
+
+      // Ensure we have all 7 days
+      const days = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+      const result = days.map(day => {
+        const existing = issuesByDay.find(d => d.day === day);
+        return existing || { day, issues: 0 };
+      });
+
+      return result;
+    } catch (error) {
+      console.error('Error in getIssuesByDay:', error);
+      return [];
+    }
+  };
+
+  const fetchDashboardData = async () => {
+    try {
+      setLoading(true);
+      
+      // Fetch user statistics
+      const { data: users, error: usersError } = await supabase
+        .from('profiles')
+        .select('user_id, role, status');
+      
+      if (usersError) {
+        console.error('Error fetching users:', usersError);
+        throw usersError;
+      }
+
+      // Fetch checklist statistics
+      const { data: checklists, error: checklistsError } = await supabase
+        .from('checklists')
+        .select('id, status');
+      
+      if (checklistsError) {
+        console.error('Error fetching checklists:', checklistsError);
+        throw checklistsError;
+      }
+
+      // Fetch submissions statistics (using submissions table, not checklist_submissions)
+      const { data: submissions, error: submissionsError } = await supabase
+        .from('submissions')
+        .select('id, status');
+      
+      if (submissionsError) {
+        console.error('Error fetching submissions:', submissionsError);
+        // Don't throw error, just log it and continue
+      }
+
+      // Fetch issues statistics
+      const { data: issues, error: issuesError } = await supabase
+        .from('issues')
+        .select('id');
+      
+      if (issuesError) {
+        console.error('Error fetching issues:', issuesError);
+        // Don't throw error, just log it and continue
+      }
+
+      // Fetch recent activity
+      const { data: activity, error: activityError } = await supabase
+        .from('activity_log')
+        .select('id, user_id, action_type, description, created_at')
+        .order('created_at', { ascending: false })
+        .limit(10);
+      
+      if (activityError) throw activityError;
+
+      // Get user names for activity
+      const userIds = [...new Set(activity?.map(a => a.user_id).filter(Boolean))];
+      const { data: profiles } = await supabase
+        .from('profiles')
+        .select('user_id, name')
+        .in('user_id', userIds);
+
+      const profileMap = new Map(profiles?.map(p => [p.user_id, p.name]) || []);
+
+      // Calculate stats
+      const totalUsers = users?.length || 0;
+      const activeUsers = users?.filter(u => u.status === 'active').length || 0;
+      const totalChecklists = checklists?.length || 0;
+      const pendingSubmissions = submissions?.filter(s => s.status === 'pending').length || 0;
+      const totalIssues = issues?.length || 0;
+
+      // Calculate user breakdown
+      const roleCounts = users?.reduce((acc, user) => {
+        const role = user.role;
+        if (!acc[role]) {
+          acc[role] = { total: 0, active: 0 };
+        }
+        acc[role].total++;
+        if (user.status === 'active') {
+          acc[role].active++;
+        }
+        return acc;
+      }, {} as Record<string, { total: number; active: number }>) || {};
+
+      const userBreakdownData = Object.entries(roleCounts).map(([role, counts]) => ({
+        role: role.charAt(0).toUpperCase() + role.slice(1),
+        count: counts.total,
+        active: counts.active
+      }));
+
+      // Format recent activity
+      const formattedActivity = activity?.map(entry => ({
+        ...entry,
+        user_name: profileMap.get(entry.user_id) || 'Unknown User'
+      })) || [];
+
+      // Get real issues by day data from the last 7 days
+      const issuesByDayData = await getIssuesByDay();
+
+      console.log('Dashboard data:', {
+        users: users?.length,
+        checklists: checklists?.length,
+        submissions: submissions?.length,
+        issues: issues?.length,
+        activity: activity?.length,
+        totalUsers,
+        activeUsers,
+        totalChecklists,
+        pendingSubmissions,
+        totalIssues,
+        formattedActivity,
+        userBreakdownData
+      });
+
+      // If no data exists, suggest seeding
+      if (totalUsers === 0 && totalChecklists === 0) {
+        console.log('No data found. Consider using "Seed Sample Data" button to populate the dashboard.');
+      }
+
+      setStats({
+        totalUsers,
+        activeUsers,
+        totalChecklists,
+        pendingSubmissions,
+        totalIssues
+      });
+      setRecentActivity(formattedActivity);
+      setUserBreakdown(userBreakdownData);
+      setIssuesByDay(issuesByDayData);
+
+    } catch (error) {
+      console.error('Error fetching dashboard data:', error);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const getActivityIcon = (type: string) => {
     switch (type) {
@@ -112,31 +333,31 @@ export const AdminDashboard = () => {
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
         <KPICard
           title="Active Users"
-          value={1245}
+          value={stats.activeUsers}
           description={<span><span className="text-success">↑ 40%</span> vs last week</span> as any}
           icon={Users}
           trend={{ value: 40, isUpward: true }}
           variant="success"
         />
         <KPICard
-          title="Checklists in Progress"
-          value={312}
-          description={<span><span className="text-destructive">↓ 10%</span> vs last week</span> as any}
+          title="Total Checklists"
+          value={stats.totalChecklists}
+          description={<span><span className="text-success">↑ 12%</span> vs last week</span> as any}
           icon={ClipboardList}
-          trend={{ value: 10, isUpward: false }}
-          variant="warning"
-        />
-        <KPICard
-          title="Completed Checklists"
-          value={890}
-          description={<span className="text-muted-foreground">4,350 completed this week</span> as any}
-          icon={Database}
+          trend={{ value: 12, isUpward: true }}
           variant="success"
         />
         <KPICard
+          title="Pending Submissions"
+          value={stats.pendingSubmissions}
+          description={<span className="text-muted-foreground">Awaiting approval</span> as any}
+          icon={ClipboardList}
+          variant="warning"
+        />
+        <KPICard
           title="Issues Reported"
-          value={74}
-          description={<span className="text-muted-foreground">402 issues this week</span> as any}
+          value={stats.totalIssues}
+          description={<span className="text-muted-foreground">Total issues in system</span> as any}
           icon={AlertTriangle}
           variant="destructive"
         />
@@ -178,13 +399,23 @@ export const AdminDashboard = () => {
                 Technician: { label: 'Technician', color: '#6366F1' },
                 Supervisor: { label: 'Supervisor', color: '#22C55E' },
                 Manager: { label: 'Manager', color: '#F59E0B' },
+                Admin: { label: 'Admin', color: '#EF4444' },
               }}
             >
               <PieChart>
-                <Pie data={userBreakdownPie} dataKey="value" nameKey="name" outerRadius={90} innerRadius={60} stroke="none">
-                  {userBreakdownPie.map((entry, index) => (
-                    <Cell key={`cell-${index}`} fill={entry.color} />
-                  ))}
+                <Pie 
+                  data={userBreakdown} 
+                  dataKey="count" 
+                  nameKey="role" 
+                  outerRadius={90} 
+                  innerRadius={60} 
+                  stroke="none"
+                  label={({ role, count }) => `${role}: ${count}`}
+                >
+                  {userBreakdown.map((entry, index) => {
+                    const colors = ['#6366F1', '#22C55E', '#F59E0B', '#EF4444'];
+                    return <Cell key={`cell-${index}`} fill={colors[index % colors.length]} />;
+                  })}
                 </Pie>
                 <ChartLegend content={<ChartLegendContent />} />
                 <ChartTooltip content={<ChartTooltipContent hideIndicator />} />
@@ -204,23 +435,32 @@ export const AdminDashboard = () => {
         </CardHeader>
         <CardContent>
           <div className="space-y-4">
-            {mockRecentActivity.map((activity) => (
-              <div key={activity.id} className="flex items-start gap-3 p-3 border border-border rounded-xl">
-                <div className="mt-0.5">
-                  {getActivityIcon(activity.type)}
-                </div>
-                <div className="flex-1 min-w-0">
-                  <div className="text-sm">
-                    <span className="font-medium">{activity.user}</span>
-                    {' '}{activity.action}{' '}
-                    <span className="font-medium">{activity.target}</span>
-                  </div>
-                  <div className="text-xs text-muted-foreground mt-1">
-                    {activity.timestamp}
-                  </div>
-                </div>
+            {loading ? (
+              <div className="flex items-center justify-center py-8">
+                <Loader2 className="h-6 w-6 animate-spin" />
               </div>
-            ))}
+            ) : recentActivity.length > 0 ? (
+              recentActivity.map((activity) => (
+                <div key={activity.id} className="flex items-start gap-3 p-3 border border-border rounded-xl">
+                  <div className="mt-0.5">
+                    {getActivityIcon(activity.action_type)}
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <div className="text-sm">
+                      <span className="font-medium">{activity.user_name}</span>
+                      {' '}{activity.description}
+                    </div>
+                    <div className="text-xs text-muted-foreground mt-1">
+                      {new Date(activity.created_at).toLocaleString()}
+                    </div>
+                  </div>
+                </div>
+              ))
+            ) : (
+              <div className="text-center py-8 text-muted-foreground">
+                No recent activity
+              </div>
+            )}
           </div>
         </CardContent>
       </Card>

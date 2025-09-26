@@ -4,18 +4,13 @@ import { supabase } from '@/integrations/supabase/client';
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { 
   Users, 
-  MapPin, 
   Building, 
-  UserCheck, 
   UserCog, 
   Wrench,
   ChevronDown,
-  ChevronRight,
-  AlertCircle,
-  CheckCircle
+  ChevronRight
 } from 'lucide-react';
 import { toast } from '@/hooks/use-toast';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/components/ui/collapsible';
@@ -26,18 +21,22 @@ interface UserProfile {
   name: string;
   email: string;
   role: string;
-  plant: string;
-  zone: string | null;
-  area: string | null;
+  plant_id: string | null;
+  zone_id: string | null;
+  area_id: string | null;
   status: string;
   manager_id?: string | null;
   supervisor_id?: string | null;
   manager_name?: string | null;
   supervisor_name?: string | null;
+  // Dynamic data from foreign keys
+  plant?: { id: string; name: string; code: string } | null;
+  zone?: { id: string; name: string; code: string } | null;
+  area?: { id: string; name: string; code: string } | null;
 }
 
 interface PlantStructure {
-  plant: string;
+  plant: { id: string; name: string; code: string };
   managers: UserProfile[];
   supervisors: UserProfile[];
   technicians: UserProfile[];
@@ -73,18 +72,21 @@ export const TeamStructure = () => {
       // First, get all available plants
       const { data: plantsData } = await supabase
         .from('plants')
-        .select('name')
+        .select('id, name, code')
         .order('name');
 
-      // Fetch all users with their team assignments
+      // Fetch all users with their team assignments using the new structure
       const { data: usersData, error } = await supabase
         .from('profiles')
         .select(`
           *,
+          plant:plants(id, name, code),
+          zone:zones(id, name, code),
+          area:areas(id, name, code),
           manager:profiles!manager_id(name),
           supervisor:profiles!supervisor_id(name)
         `)
-        .order('plant, zone, area, name');
+        .order('created_at');
 
       if (error) throw error;
 
@@ -93,8 +95,8 @@ export const TeamStructure = () => {
       
       // Add all plants, even if they have no users
       (plantsData || []).forEach((plant: any) => {
-        plantMap.set(plant.name, {
-          plant: plant.name,
+        plantMap.set(plant.id, {
+          plant: plant,
           managers: [],
           supervisors: [],
           technicians: [],
@@ -103,69 +105,62 @@ export const TeamStructure = () => {
       });
 
       (usersData || []).forEach((user: any) => {
-        const plant = user.plant;
-        if (!plantMap.has(plant)) {
-          plantMap.set(plant, {
-            plant,
-            managers: [],
-            supervisors: [],
-            technicians: [],
-            zones: {}
-          });
-        }
+        const plantId = user.plant_id;
+        if (!plantId || !plantMap.has(plantId)) return;
 
-        const plantData = plantMap.get(plant)!;
+        const plantData = plantMap.get(plantId)!;
         const userProfile: UserProfile = {
           id: user.id,
           user_id: user.user_id,
           name: user.name,
           email: user.email,
           role: user.role,
-          plant: user.plant,
-          zone: user.zone,
-          area: user.area,
+          plant_id: user.plant_id,
+          zone_id: user.zone_id,
+          area_id: user.area_id,
           status: user.status,
           manager_id: user.manager_id,
           supervisor_id: user.supervisor_id,
           manager_name: user.manager?.name || null,
           supervisor_name: user.supervisor?.name || null,
+          plant: user.plant,
+          zone: user.zone,
+          area: user.area,
         };
 
         if (user.role === 'manager') {
           plantData.managers.push(userProfile);
         } else if (user.role === 'supervisor') {
           plantData.supervisors.push(userProfile);
-          if (user.zone) {
-            if (!plantData.zones[user.zone]) {
-              plantData.zones[user.zone] = {
-                supervisors: [],
-                technicians: [],
-                areas: {}
-              };
-            }
-            plantData.zones[user.zone].supervisors.push(userProfile);
+          const zoneName = user.zone?.name || 'No Zone';
+          if (!plantData.zones[zoneName]) {
+            plantData.zones[zoneName] = {
+              supervisors: [],
+              technicians: [],
+              areas: {}
+            };
           }
+          plantData.zones[zoneName].supervisors.push(userProfile);
         } else if (user.role === 'technician') {
           plantData.technicians.push(userProfile);
-          if (user.zone) {
-            if (!plantData.zones[user.zone]) {
-              plantData.zones[user.zone] = {
-                supervisors: [],
-                technicians: [],
-                areas: {}
-              };
-            }
-            plantData.zones[user.zone].technicians.push(userProfile);
-            
-            if (user.area) {
-              if (!plantData.zones[user.zone].areas[user.area]) {
-                plantData.zones[user.zone].areas[user.area] = {
-                  technicians: []
-                };
-              }
-              plantData.zones[user.zone].areas[user.area].technicians.push(userProfile);
-            }
+          const zoneName = user.zone?.name || 'No Zone';
+          const areaName = user.area?.name || 'No Area';
+          
+          if (!plantData.zones[zoneName]) {
+            plantData.zones[zoneName] = {
+              supervisors: [],
+              technicians: [],
+              areas: {}
+            };
           }
+          plantData.zones[zoneName].technicians.push(userProfile);
+          
+          if (!plantData.zones[zoneName].areas[areaName]) {
+            plantData.zones[zoneName].areas[areaName] = {
+              technicians: []
+            };
+          }
+          plantData.zones[zoneName].areas[areaName].technicians.push(userProfile);
         }
       });
 
@@ -217,15 +212,6 @@ export const TeamStructure = () => {
     }
   };
 
-  const getAssignmentStatus = (user: UserProfile) => {
-    if (user.role === 'supervisor' && !user.manager_id) {
-      return { status: 'unassigned', message: 'Not assigned to any manager' };
-    }
-    if (user.role === 'technician' && !user.supervisor_id) {
-      return { status: 'unassigned', message: 'Not assigned to any supervisor' };
-    }
-    return { status: 'assigned', message: 'Properly assigned' };
-  };
 
   if (!user || user.role !== 'admin') {
     return (
@@ -258,13 +244,7 @@ export const TeamStructure = () => {
         </Button>
       </div>
 
-      <Tabs defaultValue="hierarchy" className="w-full">
-        <TabsList className="grid w-full grid-cols-2">
-          <TabsTrigger value="hierarchy">Hierarchy View</TabsTrigger>
-          <TabsTrigger value="assignments">Assignment Status</TabsTrigger>
-        </TabsList>
-
-        <TabsContent value="hierarchy" className="space-y-4">
+      <div className="space-y-4">
           {teamStructure.length === 0 ? (
             <Card className="rounded-2xl">
               <CardContent className="pt-6">
@@ -276,21 +256,21 @@ export const TeamStructure = () => {
             </Card>
           ) : (
             teamStructure.map((plant) => (
-              <Card key={plant.plant} className="rounded-2xl">
+              <Card key={plant.plant.id} className="rounded-2xl">
                 <CardHeader>
-                  <Collapsible open={expandedPlants.has(plant.plant)} onOpenChange={() => togglePlant(plant.plant)}>
+                  <Collapsible open={expandedPlants.has(plant.plant.id)} onOpenChange={() => togglePlant(plant.plant.id)}>
                     <CollapsibleTrigger asChild>
                       <div className="flex items-center justify-between cursor-pointer">
                         <div className="flex items-center gap-3">
                           <Building className="h-5 w-5 text-primary" />
                           <div>
-                            <CardTitle className="text-xl">{plant.plant}</CardTitle>
+                            <CardTitle className="text-xl">{plant.plant.name}</CardTitle>
                             <CardDescription>
                               {plant.managers.length} managers, {plant.supervisors.length} supervisors, {plant.technicians.length} technicians
                             </CardDescription>
                           </div>
                         </div>
-                        {expandedPlants.has(plant.plant) ? (
+                        {expandedPlants.has(plant.plant.id) ? (
                           <ChevronDown className="h-4 w-4" />
                         ) : (
                           <ChevronRight className="h-4 w-4" />
@@ -386,90 +366,7 @@ export const TeamStructure = () => {
               </Card>
             ))
           )}
-        </TabsContent>
-
-        <TabsContent value="assignments" className="space-y-4">
-          <Card className="rounded-2xl">
-            <CardHeader>
-              <CardTitle>Assignment Status Overview</CardTitle>
-              <CardDescription>Track team assignment completeness and identify gaps.</CardDescription>
-            </CardHeader>
-            <CardContent>
-              <div className="space-y-4">
-                {teamStructure.map((plant) => {
-                  const unassignedSupervisors = plant.supervisors.filter(s => !s.manager_id);
-                  const unassignedTechnicians = plant.technicians.filter(t => !t.supervisor_id);
-                  const totalUsers = plant.managers.length + plant.supervisors.length + plant.technicians.length;
-                  
-                  return (
-                    <div key={plant.plant} className="border rounded-lg p-4">
-                      <div className="flex items-center justify-between mb-3">
-                        <h4 className="font-semibold flex items-center gap-2">
-                          <Building className="h-4 w-4" />
-                          {plant.plant}
-                        </h4>
-                        <div className="text-sm text-muted-foreground">
-                          {totalUsers} total users ({plant.managers.length} managers, {plant.supervisors.length} supervisors, {plant.technicians.length} technicians)
-                        </div>
-                      </div>
-                      
-                      {unassignedSupervisors.length > 0 && (
-                        <div className="mb-4">
-                          <div className="flex items-center gap-2 mb-2">
-                            <AlertCircle className="h-4 w-4 text-amber-500" />
-                            <span className="font-medium text-amber-700">Unassigned Supervisors ({unassignedSupervisors.length})</span>
-                          </div>
-                          <div className="grid gap-2 grid-cols-1 md:grid-cols-2">
-                            {unassignedSupervisors.map((supervisor) => (
-                              <div key={supervisor.user_id} className="flex items-center justify-between p-2 bg-amber-50 rounded">
-                                <span className="font-medium">{supervisor.name}</span>
-                                <Badge variant="outline" className="text-amber-600">
-                                  Needs Manager Assignment
-                                </Badge>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-
-                      {unassignedTechnicians.length > 0 && (
-                        <div className="mb-4">
-                          <div className="flex items-center gap-2 mb-2">
-                            <AlertCircle className="h-4 w-4 text-amber-500" />
-                            <span className="font-medium text-amber-700">Unassigned Technicians ({unassignedTechnicians.length})</span>
-                          </div>
-                          <div className="grid gap-2 grid-cols-1 md:grid-cols-2">
-                            {unassignedTechnicians.map((technician) => (
-                              <div key={technician.user_id} className="flex items-center justify-between p-2 bg-amber-50 rounded">
-                                <span className="font-medium">{technician.name}</span>
-                                <Badge variant="outline" className="text-amber-600">
-                                  Needs Supervisor Assignment
-                                </Badge>
-                              </div>
-                            ))}
-                          </div>
-                        </div>
-                      )}
-
-                      {totalUsers === 0 ? (
-                        <div className="flex items-center gap-2 text-muted-foreground">
-                          <AlertCircle className="h-4 w-4" />
-                          <span className="font-medium">No users assigned to this plant</span>
-                        </div>
-                      ) : unassignedSupervisors.length === 0 && unassignedTechnicians.length === 0 ? (
-                        <div className="flex items-center gap-2 text-green-600">
-                          <CheckCircle className="h-4 w-4" />
-                          <span className="font-medium">All team members properly assigned</span>
-                        </div>
-                      ) : null}
-                    </div>
-                  );
-                })}
-              </div>
-            </CardContent>
-          </Card>
-        </TabsContent>
-      </Tabs>
+    </div>
     </div>
   );
 };

@@ -238,82 +238,109 @@ export const Issues = () => {
               <p>No issues found</p>
             </div>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Title</TableHead>
-                  <TableHead>Equipment</TableHead>
-                  <TableHead>Area</TableHead>
-                  <TableHead>Priority</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Reported By</TableHead>
-                  <TableHead>Assigned To</TableHead>
-                  <TableHead>Date</TableHead>
-                  <TableHead>Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredIssues.map((issue) => (
-                  <TableRow key={issue.id}>
-                    <TableCell className="font-medium">{issue.title}</TableCell>
-                    <TableCell>{issue.equipment_no}</TableCell>
-                    <TableCell>{issue.area_name}</TableCell>
-                    <TableCell>
-                      <Badge variant={getPriorityBadgeVariant(issue.priority)}>
-                        {issue.priority}
-                      </Badge>
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-2">
-                        {getStatusIcon(issue.status)}
-                        <Badge variant={getStatusBadgeVariant(issue.status)}>
-                          {issue.status.replace('_', ' ')}
+            <div className="overflow-x-auto">
+              <Table className="w-full">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="w-auto">Title</TableHead>
+                    <TableHead className="hidden md:table-cell w-auto">Equipment</TableHead>
+                    <TableHead className="hidden lg:table-cell w-auto">Area</TableHead>
+                    <TableHead className="w-auto">Priority</TableHead>
+                    <TableHead className="w-auto">Status</TableHead>
+                    <TableHead className="hidden xl:table-cell w-auto">Reported By</TableHead>
+                    <TableHead className="hidden xl:table-cell w-auto">Assigned To</TableHead>
+                    <TableHead className="hidden lg:table-cell w-auto">Date</TableHead>
+                    <TableHead className="w-auto">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {filteredIssues.map((issue) => (
+                    <TableRow key={issue.id}>
+                      <TableCell className="font-medium">
+                        <div className="space-y-1">
+                          <div>{issue.title}</div>
+                          <div className="text-xs text-muted-foreground md:hidden">
+                            {issue.equipment_no}
+                          </div>
+                          <div className="text-xs text-muted-foreground lg:hidden">
+                            {issue.area_name}
+                          </div>
+                          <div className="text-xs text-muted-foreground xl:hidden">
+                            <User className="h-3 w-3 inline mr-1" />
+                            {issue.reported_by_name}
+                          </div>
+                          <div className="text-xs text-muted-foreground xl:hidden">
+                            {issue.assigned_to_name ? (
+                              <>
+                                <User className="h-3 w-3 inline mr-1" />
+                                {issue.assigned_to_name}
+                              </>
+                            ) : (
+                              <Badge variant="outline" className="text-xs">Unassigned</Badge>
+                            )}
+                          </div>
+                        </div>
+                      </TableCell>
+                      <TableCell className="hidden md:table-cell">{issue.equipment_no}</TableCell>
+                      <TableCell className="hidden lg:table-cell">{issue.area_name}</TableCell>
+                      <TableCell>
+                        <Badge variant={getPriorityBadgeVariant(issue.priority)}>
+                          {issue.priority}
                         </Badge>
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-1">
-                        <User className="h-3 w-3" />
-                        {issue.reported_by_name}
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      {issue.assigned_to_name ? (
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-2">
+                          {getStatusIcon(issue.status)}
+                          <Badge variant={getStatusBadgeVariant(issue.status)}>
+                            {issue.status.replace('_', ' ')}
+                          </Badge>
+                        </div>
+                      </TableCell>
+                      <TableCell className="hidden xl:table-cell">
                         <div className="flex items-center gap-1">
                           <User className="h-3 w-3" />
-                          {issue.assigned_to_name}
+                          {issue.reported_by_name}
                         </div>
-                      ) : (
-                        <Badge variant="outline">Unassigned</Badge>
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      {new Date(issue.created_at).toLocaleDateString()}
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex gap-2">
-                        <Link to={`/issues/${issue.id}`}>
-                          <Button size="sm" variant="outline">
-                            <Eye className="mr-1 h-3 w-3" />
-                            View
-                          </Button>
-                        </Link>
-                        {(user.role === 'supervisor' || user.role === 'manager' || user.role === 'admin') && 
-                         issue.status === 'open' && (
-                          <Button 
-                            size="sm" 
-                            onClick={() => updateIssueStatus(issue.id, 'resolved')}
-                          >
-                            <CheckCircle className="mr-1 h-3 w-3" />
-                            Resolve
-                          </Button>
+                      </TableCell>
+                      <TableCell className="hidden xl:table-cell">
+                        {issue.assigned_to_name ? (
+                          <div className="flex items-center gap-1">
+                            <User className="h-3 w-3" />
+                            {issue.assigned_to_name}
+                          </div>
+                        ) : (
+                          <Badge variant="outline">Unassigned</Badge>
                         )}
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                      </TableCell>
+                      <TableCell className="hidden lg:table-cell">
+                        {new Date(issue.created_at).toLocaleDateString()}
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex flex-col gap-1">
+                          <Link to={`/issues/${issue.id}`}>
+                            <Button size="sm" variant="outline" className="text-xs h-7">
+                              <Eye className="mr-1 h-3 w-3" />
+                              <span className="hidden sm:inline">View</span>
+                            </Button>
+                          </Link>
+                          {(user.role === 'supervisor' || user.role === 'manager' || user.role === 'admin') && 
+                           issue.status === 'open' && (
+                            <Button 
+                              size="sm" 
+                              onClick={() => updateIssueStatus(issue.id, 'resolved')}
+                              className="text-xs h-7"
+                            >
+                              <CheckCircle className="mr-1 h-3 w-3" />
+                              <span className="hidden sm:inline">Resolve</span>
+                            </Button>
+                          )}
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
           )}
         </CardContent>
       </Card>

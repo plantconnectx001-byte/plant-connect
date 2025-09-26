@@ -22,6 +22,7 @@ interface ChecklistItem {
   zone: string;
   area: string;
   dueDate: string;
+  scheduledDate: string;
   status: string;
   priority: string;
 }
@@ -67,17 +68,27 @@ export const TechnicianDashboard = () => {
         .select('id')
         .eq('reported_by', user?.id);
 
-      // Fetch recent checklists for display
-      const { data: recentChecklists } = await supabase
-        .from('checklists')
+      // Fetch checklist assignments for this technician
+      const { data: assignments } = await supabase
+        .from('checklist_assignments')
         .select(`
           id,
-          name,
-          plants(name),
-          zones(name)
+          due_date,
+          status,
+          checklists(
+            id,
+            name,
+            scheduled_date,
+            scheduled_time,
+            plants(name),
+            zones(name),
+            areas(name)
+          )
         `)
+        .eq('user_id', user?.id)
         .eq('status', 'active')
-        .limit(3);
+        .order('due_date', { ascending: true })
+        .limit(5);
 
       setStats({
         pendingChecklists: pendingChecklists?.length || 0,
@@ -86,16 +97,26 @@ export const TechnicianDashboard = () => {
         complianceRate: 98 // This would need more complex calculation
       });
 
-      const formattedChecklists = recentChecklists?.map(item => ({
-        id: item.id,
-        name: item.name,
-        plant: item.plants?.name || 'Unknown',
-        zone: item.zones?.name || 'All Zones',
-        area: 'Production Floor', // This would come from area data
-        dueDate: new Date().toISOString().split('T')[0],
-        status: 'pending',
-        priority: 'medium'
-      })) || [];
+      const formattedChecklists = assignments?.map(assignment => {
+        const checklist = assignment.checklists;
+        const scheduledDate = checklist.scheduled_date ? new Date(checklist.scheduled_date).toLocaleDateString() : null;
+        const scheduledTime = checklist.scheduled_time || null;
+        const scheduledInfo = scheduledDate && scheduledTime ? `${scheduledDate} at ${scheduledTime}` : 
+                             scheduledDate ? scheduledDate : 
+                             'No schedule set';
+        
+        return {
+          id: checklist.id,
+          name: checklist.name,
+          plant: checklist.plants?.name || 'Unknown',
+          zone: checklist.zones?.name || 'All Zones',
+          area: checklist.areas?.name || 'All Areas',
+          dueDate: new Date(assignment.due_date).toLocaleDateString(),
+          scheduledDate: scheduledInfo,
+          status: assignment.status,
+          priority: 'medium' // Could be calculated based on due date proximity
+        };
+      }) || [];
 
       setChecklists(formattedChecklists);
     } catch (error) {
@@ -225,10 +246,14 @@ export const TechnicianDashboard = () => {
                     {getStatusBadge(checklist.status)}
                     {getPriorityBadge(checklist.priority)}
                   </div>
-                  <div className="text-sm text-muted-foreground">
+                  <div className="text-sm text-muted-foreground space-y-1">
                     <span className="flex items-center gap-1">
                       <Clock className="h-3 w-3" />
                       Due: {checklist.dueDate} • {checklist.area}
+                    </span>
+                    <span className="flex items-center gap-1 text-xs">
+                      <Calendar className="h-3 w-3" />
+                      Scheduled: {checklist.scheduledDate}
                     </span>
                   </div>
                 </div>

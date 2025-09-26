@@ -8,6 +8,7 @@ import { Label } from '@/components/ui/label';
 import { Badge } from '@/components/ui/badge';
 import { User, Save, Edit, MapPin, Shield, Users } from 'lucide-react';
 import { toast } from '@/hooks/use-toast';
+import { fetchProfileWithDetails, ProfileWithDetails, getLocationPath } from '@/lib/profileHelpers';
 
 interface UserProfileData {
   id: string;
@@ -17,12 +18,16 @@ interface UserProfileData {
   phone?: string;
   department?: string;
   role: string;
-  plant: string;
-  zone: string | null;
-  area: string | null;
+  plant_id: string | null;
+  zone_id: string | null;
+  area_id: string | null;
   status: string;
   manager_name?: string | null;
   supervisor_name?: string | null;
+  // Dynamic data from foreign keys
+  plant?: { id: string; name: string; code: string } | null;
+  zone?: { id: string; name: string; code: string } | null;
+  area?: { id: string; name: string; code: string } | null;
 }
 
 export const UserProfile = () => {
@@ -45,6 +50,44 @@ export const UserProfile = () => {
   const fetchProfile = async () => {
     setLoading(true);
     try {
+      // Try to use the new helper function first
+      try {
+        const profileData = await fetchProfileWithDetails(user?.id || '');
+        
+        if (!profileData) {
+          throw new Error('Profile not found');
+        }
+
+        // Also fetch manager and supervisor names
+        const { data: managerData } = await supabase
+          .from('profiles')
+          .select('name')
+          .eq('id', profileData.manager_id)
+          .single();
+
+        const { data: supervisorData } = await supabase
+          .from('profiles')
+          .select('name')
+          .eq('id', profileData.supervisor_id)
+          .single();
+
+        const fullProfileData: UserProfileData = {
+          ...profileData,
+          manager_name: managerData?.name || null,
+          supervisor_name: supervisorData?.name || null,
+        };
+
+        setProfile(fullProfileData);
+        setEditData({
+          name: profileData.name,
+          email: profileData.email,
+        });
+        return;
+      } catch (helperError) {
+        console.log('Helper function failed, falling back to direct query:', helperError);
+      }
+
+      // Fallback to direct query (for before migration)
       const { data, error } = await supabase
         .from('profiles')
         .select(`
@@ -65,12 +108,16 @@ export const UserProfile = () => {
         phone: data.phone,
         department: data.department,
         role: data.role,
-        plant: data.plant,
-        zone: data.zone,
-        area: data.area,
+        plant_id: data.plant_id || null,
+        zone_id: data.zone_id || null,
+        area_id: data.area_id || null,
         status: data.status,
         manager_name: data.manager?.name || null,
         supervisor_name: data.supervisor?.name || null,
+        // For old data structure, create mock objects
+        plant: data.plant ? { id: '', name: data.plant, code: '' } : null,
+        zone: data.zone ? { id: '', name: data.zone, code: '' } : null,
+        area: data.area ? { id: '', name: data.area, code: '' } : null,
       };
 
       setProfile(profileData);
@@ -275,9 +322,10 @@ export const UserProfile = () => {
                   Assignment Scope
                 </Label>
                 <div className="space-y-1 mt-1 text-sm">
-                  <p><strong>Plant:</strong> {profile.plant}</p>
-                  {profile.zone && <p><strong>Zone:</strong> {profile.zone}</p>}
-                  {profile.area && <p><strong>Area:</strong> {profile.area}</p>}
+                  <p><strong>Location:</strong> {getLocationPath(profile)}</p>
+                  {profile.plant && <p><strong>Plant:</strong> {profile.plant.name}</p>}
+                  {profile.zone && <p><strong>Zone:</strong> {profile.zone.name}</p>}
+                  {profile.area && <p><strong>Area:</strong> {profile.area.name}</p>}
                 </div>
               </div>
             )}

@@ -285,32 +285,34 @@ export const Reports = () => {
               <p>No submission data for the selected period</p>
             </div>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Date</TableHead>
-                  <TableHead>Total Submissions</TableHead>
-                  <TableHead>Approved</TableHead>
-                  <TableHead>Rejected</TableHead>
-                  <TableHead>Approval Rate</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {submissionStats.map((stat) => (
-                  <TableRow key={stat.date}>
-                    <TableCell className="font-medium">
-                      {new Date(stat.date).toLocaleDateString()}
-                    </TableCell>
-                    <TableCell>{stat.count}</TableCell>
-                    <TableCell className="text-green-600">{stat.approved}</TableCell>
-                    <TableCell className="text-red-600">{stat.rejected}</TableCell>
-                    <TableCell>
-                      {stat.count > 0 ? Math.round((stat.approved / stat.count) * 100) : 0}%
-                    </TableCell>
+            <div className="overflow-x-auto">
+              <Table className="w-full">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="w-auto">Date</TableHead>
+                    <TableHead className="w-auto">Total</TableHead>
+                    <TableHead className="w-auto">Approved</TableHead>
+                    <TableHead className="w-auto">Rejected</TableHead>
+                    <TableHead className="w-auto">Rate</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {submissionStats.map((stat) => (
+                    <TableRow key={stat.date}>
+                      <TableCell className="font-medium">
+                        {new Date(stat.date).toLocaleDateString()}
+                      </TableCell>
+                      <TableCell>{stat.count}</TableCell>
+                      <TableCell className="text-green-600">{stat.approved}</TableCell>
+                      <TableCell className="text-red-600">{stat.rejected}</TableCell>
+                      <TableCell>
+                        {stat.count > 0 ? Math.round((stat.approved / stat.count) * 100) : 0}%
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
           )}
         </CardContent>
       </Card>

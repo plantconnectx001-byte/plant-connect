@@ -25,23 +25,57 @@ export const ChecklistList = () => {
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
-    fetchChecklists();
-  }, []);
+    if (user) {
+      fetchChecklists();
+    }
+  }, [user]);
 
   const fetchChecklists = async () => {
     try {
-      const { data, error } = await supabase
-        .from('checklists')
-        .select(`
-          *,
-          plants(name),
-          zones(name)
-        `)
-        .eq('status', 'active');
+      let checklistsData;
+      
+      if (user?.role === 'technician') {
+        // For technicians, only show checklists assigned to them
+        const { data: assignments } = await supabase
+          .from('checklist_assignments' as any)
+          .select('checklist_id')
+          .eq('user_id', user.id)
+          .eq('status', 'active');
 
-      if (error) throw error;
+        if (!assignments || assignments.length === 0) {
+          setChecklists([]);
+          return;
+        }
 
-      const formattedData = data?.map(item => ({
+        const checklistIds = assignments.map(a => a.checklist_id);
+        const { data, error } = await supabase
+          .from('checklists')
+          .select(`
+            *,
+            plants(name),
+            zones(name)
+          `)
+          .in('id', checklistIds)
+          .eq('status', 'active');
+
+        checklistsData = data;
+        if (error) throw error;
+      } else {
+        // For other roles, show all active checklists
+        const { data, error } = await supabase
+          .from('checklists')
+          .select(`
+            *,
+            plants(name),
+            zones(name)
+          `)
+          .eq('status', 'active');
+
+        checklistsData = data;
+        if (error) throw error;
+      }
+
+      const formattedData = checklistsData?.map(item => ({
         id: item.id,
         name: item.name,
         type: item.type,
@@ -97,63 +131,76 @@ export const ChecklistList = () => {
               <p>No checklists available</p>
             </div>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Type</TableHead>
-                  <TableHead>Plant</TableHead>
-                  <TableHead>Zone</TableHead>
-                  <TableHead>Frequency</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {checklists.map((checklist) => (
-                  <TableRow key={checklist.id}>
-                    <TableCell className="font-medium">{checklist.name}</TableCell>
-                    <TableCell>
-                      <Badge variant="outline">{checklist.type}</Badge>
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-1">
-                        <MapPin className="h-3 w-3" />
-                        {checklist.plant_name}
-                      </div>
-                    </TableCell>
-                    <TableCell>{checklist.zone_name}</TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-1">
-                        <Calendar className="h-3 w-3" />
-                        {checklist.frequency}
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={checklist.status === 'active' ? 'default' : 'secondary'}>
-                        {checklist.status}
-                      </Badge>
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex gap-2">
-                        <Link to={`/checklists/${checklist.id}/execute`}>
-                          <Button size="sm" variant="default">
-                            <Play className="mr-1 h-3 w-3" />
-                            Start
-                          </Button>
-                        </Link>
-                        <Link to={`/checklists/${checklist.id}`}>
-                          <Button size="sm" variant="outline">
-                            <Eye className="mr-1 h-3 w-3" />
-                            View
-                          </Button>
-                        </Link>
-                      </div>
-                    </TableCell>
+            <div className="overflow-x-auto">
+              <Table className="w-full">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="w-auto">Name</TableHead>
+                    <TableHead className="w-auto">Type</TableHead>
+                    <TableHead className="hidden md:table-cell w-auto">Plant</TableHead>
+                    <TableHead className="hidden lg:table-cell w-auto">Zone</TableHead>
+                    <TableHead className="hidden xl:table-cell w-auto">Frequency</TableHead>
+                    <TableHead className="w-auto">Status</TableHead>
+                    <TableHead className="w-auto">Actions</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {checklists.map((checklist) => (
+                    <TableRow key={checklist.id}>
+                      <TableCell className="font-medium">
+                        <div className="space-y-1">
+                          <div>{checklist.name}</div>
+                          <div className="text-xs text-muted-foreground md:hidden">
+                            <MapPin className="h-3 w-3 inline mr-1" />
+                            {checklist.plant_name}
+                          </div>
+                          <div className="text-xs text-muted-foreground lg:hidden">
+                            {checklist.zone_name}
+                          </div>
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant="outline">{checklist.type}</Badge>
+                      </TableCell>
+                      <TableCell className="hidden md:table-cell">
+                        <div className="flex items-center gap-1">
+                          <MapPin className="h-3 w-3" />
+                          {checklist.plant_name}
+                        </div>
+                      </TableCell>
+                      <TableCell className="hidden lg:table-cell">{checklist.zone_name}</TableCell>
+                      <TableCell className="hidden xl:table-cell">
+                        <div className="flex items-center gap-1">
+                          <Calendar className="h-3 w-3" />
+                          {checklist.frequency}
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={checklist.status === 'active' ? 'default' : 'secondary'}>
+                          {checklist.status}
+                        </Badge>
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex flex-col gap-1">
+                          <Link to={`/checklists/${checklist.id}/execute`}>
+                            <Button size="sm" variant="default" className="text-xs h-7 w-full">
+                              <Play className="mr-1 h-3 w-3" />
+                              <span className="hidden sm:inline">Start</span>
+                            </Button>
+                          </Link>
+                          <Link to={`/checklists/${checklist.id}`}>
+                            <Button size="sm" variant="outline" className="text-xs h-7 w-full">
+                              <Eye className="mr-1 h-3 w-3" />
+                              <span className="hidden sm:inline">View</span>
+                            </Button>
+                          </Link>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
           )}
         </CardContent>
       </Card>

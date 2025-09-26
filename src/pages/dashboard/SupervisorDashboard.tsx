@@ -56,18 +56,50 @@ export const SupervisorDashboard = () => {
 
   const fetchDashboardData = async () => {
     try {
-      // Fetch submissions with related data
-      const { data: submissionsData } = await supabase
+      if (!user?.zone_id) {
+        console.error('Supervisor does not have a zone assigned');
+        return;
+      }
+
+      // First get technicians in supervisor's zone
+      const { data: teamTechnicians } = await supabase
+        .from('profiles')
+        .select('user_id')
+        .eq('role', 'technician')
+        .eq('zone_id', user.zone_id)
+        .eq('status', 'active');
+
+      const technicianIds = teamTechnicians?.map(t => t.user_id) || [];
+
+      // Fetch submissions from technicians in supervisor's zone
+      let submissionsQuery = supabase
         .from('submissions')
         .select(`
           id,
           status,
           submitted_at,
           technician_id,
-          checklists(name, plant_id, zone_id)
+          checklists(name, plant_id, zone_id),
+          issues(id)
         `)
         .order('submitted_at', { ascending: false })
         .limit(10);
+
+      if (technicianIds.length > 0) {
+        submissionsQuery = submissionsQuery.in('technician_id', technicianIds);
+      } else {
+        // No technicians in zone, return empty data
+        setSubmissions([]);
+        setStats({
+          pendingReviews: 0,
+          approvedToday: 0,
+          issuesFound: 0,
+          teamMembers: 0
+        });
+        return;
+      }
+
+      const { data: submissionsData } = await submissionsQuery;
 
       // Get user names, plants, and zones separately
       const userIds = [...new Set(submissionsData?.map(s => s.technician_id).filter(Boolean))];
@@ -92,18 +124,20 @@ export const SupervisorDashboard = () => {
       const plantMap = new Map(plants?.map(p => [p.id, p.name]) || []);
       const zoneMap = new Map(zones?.map(z => [z.id, z.name]) || []);
 
-      // Fetch issues count
-      const { data: issuesData } = await supabase
+      // Fetch issues count from technicians in supervisor's zone
+      let issuesQuery = supabase
         .from('issues')
         .select('id')
         .eq('status', 'open');
 
-      // Fetch team members count
-      const { data: teamData } = await supabase
-        .from('profiles')
-        .select('id')
-        .eq('role', 'technician')
-        .eq('status', 'active');
+      if (technicianIds.length > 0) {
+        issuesQuery = issuesQuery.in('reported_by', technicianIds);
+      }
+
+      const { data: issuesData } = await issuesQuery;
+
+      // Team members count (technicians in supervisor's zone)
+      const teamMembers = teamTechnicians?.length || 0;
 
       // Calculate stats
       const today = new Date().toISOString().split('T')[0];
@@ -112,7 +146,6 @@ export const SupervisorDashboard = () => {
         s.status === 'approved' && s.submitted_at.startsWith(today)
       ).length || 0;
       const issuesFound = issuesData?.length || 0;
-      const teamMembers = teamData?.length || 0;
 
       setStats({
         pendingReviews,
@@ -130,7 +163,7 @@ export const SupervisorDashboard = () => {
         zone_name: submission.checklists?.zone_id ? zoneMap.get(submission.checklists.zone_id) || 'Unknown Zone' : 'All Zones',
         submitted_at: new Date(submission.submitted_at).toLocaleString(),
         status: submission.status,
-        issues_count: 0 // This would need to be calculated from issues table
+        issues_count: submission.issues?.length || 0
       })) || [];
 
       setSubmissions(formattedSubmissions);

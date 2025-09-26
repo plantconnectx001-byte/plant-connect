@@ -255,56 +255,70 @@ export const TeamManagement = () => {
               <p className="text-sm">Team members will appear here based on your scope</p>
             </div>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Role</TableHead>
-                  <TableHead>Location</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Last Active</TableHead>
-                  <TableHead>Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredMembers.map((member) => (
-                  <TableRow key={member.id}>
-                    <TableCell className="font-medium">{member.name}</TableCell>
-                    <TableCell>
-                      <Badge variant={getRoleBadgeVariant(member.role)}>
-                        {member.role}
-                      </Badge>
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-1 text-sm">
-                        <MapPin className="h-3 w-3" />
-                        {member.plant}
-                        {member.zone && ` - ${member.zone}`}
-                        {member.area && ` - ${member.area}`}
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={member.status === 'active' ? 'default' : 'secondary'}>
-                        {member.status}
-                      </Badge>
-                    </TableCell>
-                    <TableCell>
-                      {member.last_active ? new Date(member.last_active).toLocaleDateString() : 'Never'}
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex gap-2">
-                        <Button size="sm" variant="outline">
-                          View Assignments
-                        </Button>
-                        <Button size="sm" variant="outline">
-                          Assign Checklist
-                        </Button>
-                      </div>
-                    </TableCell>
+            <div className="overflow-x-auto">
+              <Table className="w-full">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="w-auto">Name</TableHead>
+                    <TableHead className="w-auto">Role</TableHead>
+                    <TableHead className="hidden md:table-cell w-auto">Location</TableHead>
+                    <TableHead className="w-auto">Status</TableHead>
+                    <TableHead className="hidden lg:table-cell w-auto">Last Active</TableHead>
+                    <TableHead className="w-auto">Actions</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {filteredMembers.map((member) => (
+                    <TableRow key={member.id}>
+                      <TableCell className="font-medium">
+                        <div className="space-y-1">
+                          <div>{member.name}</div>
+                          <div className="text-xs text-muted-foreground md:hidden">
+                            <MapPin className="h-3 w-3 inline mr-1" />
+                            {member.plant}
+                            {member.zone && ` - ${member.zone}`}
+                            {member.area && ` - ${member.area}`}
+                          </div>
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={getRoleBadgeVariant(member.role)}>
+                          {member.role}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="hidden md:table-cell">
+                        <div className="flex items-center gap-1 text-sm">
+                          <MapPin className="h-3 w-3" />
+                          {member.plant}
+                          {member.zone && ` - ${member.zone}`}
+                          {member.area && ` - ${member.area}`}
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={member.status === 'active' ? 'default' : 'secondary'}>
+                          {member.status}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="hidden lg:table-cell">
+                        {member.last_active ? new Date(member.last_active).toLocaleDateString() : 'Never'}
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex flex-col gap-1">
+                          <Button size="sm" variant="outline" className="text-xs h-7">
+                            <span className="hidden sm:inline">View Assignments</span>
+                            <span className="sm:hidden">View</span>
+                          </Button>
+                          <Button size="sm" variant="outline" className="text-xs h-7">
+                            <span className="hidden sm:inline">Assign Checklist</span>
+                            <span className="sm:hidden">Assign</span>
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
           )}
         </CardContent>
       </Card>

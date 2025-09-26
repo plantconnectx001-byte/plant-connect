@@ -23,8 +23,9 @@ import { Settings } from "@/pages/settings/Settings";
 import { ChecklistLibrary } from "@/pages/checklist-library/ChecklistLibrary";
 import { ChecklistEditor } from "@/pages/checklist-library/ChecklistEditor";
 import { ChecklistAssignments } from "@/pages/checklist-library/ChecklistAssignments";
+import ChecklistSubmissions from "@/pages/checklist-submissions/ChecklistSubmissions";
 import { TeamManagement } from "@/pages/team/TeamManagement";
-import { ActivityLog } from "@/pages/activity/ActivityLog";
+import { ActivityLog } from "@/pages/activity-log/ActivityLog";
 import { TeamStructure } from "@/pages/admin/TeamStructure";
 import { UserProfile } from "@/pages/profile/UserProfile";
 import { DeactivatedUser } from "@/pages/auth/DeactivatedUser";
@@ -232,6 +233,14 @@ const App = () => (
               element={
                 <ProtectedRoute>
                   <ChecklistAssignments />
+                </ProtectedRoute>
+              } 
+            />
+            <Route 
+              path="/checklist-submissions" 
+              element={
+                <ProtectedRoute>
+                  <ChecklistSubmissions />
                 </ProtectedRoute>
               } 
             />

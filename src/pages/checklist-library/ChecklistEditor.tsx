@@ -14,6 +14,7 @@ import { Switch } from '@/components/ui/switch';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Calendar as CalendarComponent } from '@/components/ui/calendar';
 import { format } from 'date-fns';
+import { logChecklistActivity } from '@/utils/activityLogger';
 
 interface Plant { id: string; name: string; }
 interface Zone { id: string; name: string; plant_id: string; }
@@ -172,8 +173,8 @@ export const ChecklistEditor = () => {
         plant_id: data.plant_id || '',
         zone_id: data.zone_id || '',
         area_id: (data as any).area_id || '',
-        scheduled_date: null,
-        scheduled_time: '',
+        scheduled_date: data.scheduled_date ? new Date(data.scheduled_date) : null,
+        scheduled_time: data.scheduled_time || '',
       });
       setGeneral((data.general_questions as any[]) || []);
       setEquipment((data.equipment_questions as any[]) || []);
@@ -289,6 +290,9 @@ export const ChecklistEditor = () => {
         schedule: scheduleString,
         plant_id: details.plant_id,
         zone_id: (details.zone_id === 'ALL_ZONES' || !details.zone_id) ? null : details.zone_id,
+        area_id: details.area_id || null,
+        scheduled_date: details.scheduled_date ? details.scheduled_date.toISOString().split('T')[0] : null,
+        scheduled_time: details.scheduled_time || null,
         status: 'active',
         general_questions: general as any,
         equipment_questions: equipmentQuestions as any,
@@ -296,9 +300,26 @@ export const ChecklistEditor = () => {
       if (id) {
         const { error } = await supabase.from('checklists').update(payload).eq('id', id);
         if (error) throw error;
+        
+        // Log activity for update
+        await logChecklistActivity.updated(
+          id,
+          details.name,
+          user.id,
+          { name: details.name, type: details.type, frequency: details.frequency }
+        );
       } else {
-        const { error } = await supabase.from('checklists').insert([{ ...payload, created_by: user.id }]);
+        const { data, error } = await supabase.from('checklists').insert([{ ...payload, created_by: user.id }]).select();
         if (error) throw error;
+        
+        // Log activity for creation
+        if (data && data[0]) {
+          await logChecklistActivity.created(
+            data[0].id,
+            details.name,
+            user.id
+          );
+        }
       }
       toast({ title: 'Saved', description: 'Checklist saved successfully' });
       navigate('/checklist-library');

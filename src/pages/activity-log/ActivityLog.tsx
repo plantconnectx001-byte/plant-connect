@@ -24,43 +24,80 @@ export const ActivityLog = () => {
   const { user } = useAuth();
   const [activities, setActivities] = useState<ActivityLogEntry[]>([]);
   const [loading, setLoading] = useState(true);
+  const [refreshing, setRefreshing] = useState(false);
+  const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const [searchTerm, setSearchTerm] = useState('');
   const [actionFilter, setActionFilter] = useState('all');
-  const [dateFilter, setDateFilter] = useState('7'); // days
-  const [currentPage, setCurrentPage] = useState(1);
-  const [totalCount, setTotalCount] = useState(0);
-  const itemsPerPage = 50;
 
   useEffect(() => {
     if (user?.role === 'admin') {
       fetchActivityLog();
     }
-  }, [user, actionFilter, dateFilter, currentPage]);
+  }, [user]);
 
-  const fetchActivityLog = async () => {
+  // Refresh when filters change
+  useEffect(() => {
+    if (user?.role === 'admin') {
+      fetchActivityLog(true);
+    }
+  }, [actionFilter]);
+
+  // Set up real-time subscription for activity log
+  useEffect(() => {
+    if (user?.role === 'admin') {
+      const subscription = supabase
+        .channel('activity_log_changes')
+        .on('postgres_changes', 
+          { 
+            event: 'INSERT', 
+            schema: 'public', 
+            table: 'activity_log' 
+          }, 
+          (payload) => {
+            console.log('New activity detected:', payload);
+            // Refresh the activity log when new activities are added
+            fetchActivityLog(true);
+          }
+        )
+        .subscribe((status) => {
+          console.log('Activity log subscription status:', status);
+        });
+
+      // Also set up a periodic refresh every 30 seconds as a fallback
+      const interval = setInterval(() => {
+        console.log('Periodic refresh of activity log');
+        fetchActivityLog(true);
+      }, 30000);
+
+      return () => {
+        subscription.unsubscribe();
+        clearInterval(interval);
+      };
+    }
+  }, [user]);
+
+  const fetchActivityLog = async (isRefresh = false) => {
     try {
-      const days = parseInt(dateFilter);
-      const startDate = new Date();
-      startDate.setDate(startDate.getDate() - days);
-      const startDateStr = startDate.toISOString().split('T')[0];
-
-      let query = supabase
+      if (isRefresh) {
+        setRefreshing(true);
+      } else {
+        setLoading(true);
+      }
+      
+      // Use the same simple approach as AdminDashboard
+      const { data: activity, error: activityError } = await supabase
         .from('activity_log')
-        .select('*', { count: 'exact' })
-        .gte('created_at', `${startDateStr}T00:00:00`)
+        .select('id, user_id, action_type, description, created_at, details, ip_address')
         .order('created_at', { ascending: false })
-        .range((currentPage - 1) * itemsPerPage, currentPage * itemsPerPage - 1);
-
-      if (actionFilter !== 'all') {
-        query = query.eq('action_type', actionFilter);
+        .limit(100); // Show more activities than dashboard
+      
+      if (activityError) {
+        console.error('Error fetching activity:', activityError);
+        throw activityError;
       }
 
-      const { data, error, count } = await query;
-
-      if (error) throw error;
-
-      // Get user names separately
-      const userIds = [...new Set(data?.map(entry => entry.user_id).filter(Boolean))];
+      // Get user names for activity (same as dashboard)
+      const userIds = [...new Set(activity?.map(a => a.user_id).filter(Boolean) || [])];
       const { data: profiles } = await supabase
         .from('profiles')
         .select('user_id, name')
@@ -68,18 +105,26 @@ export const ActivityLog = () => {
 
       const profileMap = new Map(profiles?.map(p => [p.user_id, p.name]) || []);
 
-      const formattedData = data?.map(entry => ({
+      // Format activity data (same as dashboard)
+      const formattedActivity = activity?.map(entry => ({
         ...entry,
         user_name: profileMap.get(entry.user_id) || 'Unknown User',
         ip_address: entry.ip_address?.toString() || 'N/A'
       })) || [];
 
-      setActivities(formattedData);
-      setTotalCount(count || 0);
+      console.log('Activity log data:', {
+        activity: activity?.length,
+        formattedActivity: formattedActivity.length,
+        profileMap: profileMap.size
+      });
+
+      setActivities(formattedActivity);
+      setLastUpdated(new Date());
     } catch (error) {
       console.error('Error fetching activity log:', error);
     } finally {
       setLoading(false);
+      setRefreshing(false);
     }
   };
 
@@ -166,13 +211,17 @@ export const ActivityLog = () => {
     }
   };
 
-  const filteredActivities = activities.filter(activity =>
-    activity.user_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    activity.description.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    activity.action_type.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const filteredActivities = activities.filter(activity => {
+    const matchesSearch = searchTerm === '' || 
+      activity.user_name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      activity.description.toLowerCase().includes(searchTerm.toLowerCase()) ||
+      activity.action_type.toLowerCase().includes(searchTerm.toLowerCase());
+    
+    const matchesAction = actionFilter === 'all' || activity.action_type === actionFilter;
+    
+    return matchesSearch && matchesAction;
+  });
 
-  const totalPages = Math.ceil(totalCount / itemsPerPage);
 
   if (!user || user.role !== 'admin') {
     return (
@@ -189,13 +238,29 @@ export const ActivityLog = () => {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold text-foreground">Activity Log</h1>
+          <h1 className="text-3xl font-bold text-foreground">Activity Logs</h1>
           <p className="text-muted-foreground">Monitor system activities and user actions</p>
+          {lastUpdated && (
+            <p className="text-sm text-muted-foreground mt-1">
+              Last updated: {lastUpdated.toLocaleTimeString()}
+            </p>
+          )}
         </div>
-        <Button variant="outline" onClick={exportActivityLog}>
-          <Download className="mr-2 h-4 w-4" />
-          Export CSV
-        </Button>
+        <div className="flex gap-2">
+          <Button variant="outline" onClick={() => fetchActivityLog(true)} disabled={refreshing}>
+            {refreshing ? 'Refreshing...' : 'Refresh'}
+          </Button>
+          <Button variant="outline" onClick={async () => {
+            await logActivity('system', 'Test activity logged from Activity Log page', { test: true });
+            fetchActivityLog();
+          }}>
+            Test Log
+          </Button>
+          <Button variant="outline" onClick={exportActivityLog}>
+            <Download className="mr-2 h-4 w-4" />
+            Export CSV
+          </Button>
+        </div>
       </div>
 
       {/* Filters */}
@@ -225,23 +290,12 @@ export const ActivityLog = () => {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Actions</SelectItem>
-                <SelectItem value="login">Login</SelectItem>
-                <SelectItem value="logout">Logout</SelectItem>
-                <SelectItem value="checklist_completed">Checklist Completed</SelectItem>
-                <SelectItem value="issue_created">Issue Created</SelectItem>
-                <SelectItem value="user_created">User Created</SelectItem>
-                <SelectItem value="system_config">System Config</SelectItem>
-              </SelectContent>
-            </Select>
-            <Select value={dateFilter} onValueChange={setDateFilter}>
-              <SelectTrigger className="w-32">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="1">Last 24h</SelectItem>
-                <SelectItem value="7">Last 7 days</SelectItem>
-                <SelectItem value="30">Last 30 days</SelectItem>
-                <SelectItem value="90">Last 90 days</SelectItem>
+                <SelectItem value="user_management">User Management</SelectItem>
+                <SelectItem value="checklist_management">Checklist Management</SelectItem>
+                <SelectItem value="completion">Completion</SelectItem>
+                <SelectItem value="assignment">Assignment</SelectItem>
+                <SelectItem value="issue_management">Issue Management</SelectItem>
+                <SelectItem value="system">System</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -265,98 +319,90 @@ export const ActivityLog = () => {
             <div className="text-center p-8 text-muted-foreground">
               <Activity className="mx-auto h-12 w-12 mb-4 opacity-50" />
               <p>No activity found for the selected period</p>
+              <p className="text-sm mt-2">Activities loaded: {activities.length}</p>
+              <p className="text-sm">Filtered activities: {filteredActivities.length}</p>
+              <p className="text-sm">Action filter: {actionFilter}</p>
             </div>
           ) : (
-            <>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Timestamp</TableHead>
-                    <TableHead>User</TableHead>
-                    <TableHead>Action</TableHead>
-                    <TableHead>Description</TableHead>
-                    <TableHead>IP Address</TableHead>
-                    <TableHead>Details</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {filteredActivities.map((activity) => (
-                    <TableRow key={activity.id}>
-                      <TableCell>
-                        <div className="flex items-center gap-2">
-                          <Clock className="h-3 w-3 text-muted-foreground" />
-                          {new Date(activity.created_at).toLocaleString()}
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex items-center gap-2">
-                          <User className="h-3 w-3 text-muted-foreground" />
-                          {activity.user_name}
-                        </div>
-                      </TableCell>
-                      <TableCell>
-                        <div className="flex items-center gap-2">
-                          {getActionIcon(activity.action_type)}
-                          <Badge variant={getActionBadgeVariant(activity.action_type)}>
-                            {activity.action_type.replace('_', ' ')}
-                          </Badge>
-                        </div>
-                      </TableCell>
-                      <TableCell className="max-w-xs truncate">
-                        {activity.description}
-                      </TableCell>
-                      <TableCell>
-                        <code className="text-xs bg-muted px-2 py-1 rounded">
-                          {activity.ip_address}
-                        </code>
-                      </TableCell>
-                      <TableCell>
-                        {activity.details && Object.keys(activity.details).length > 0 ? (
-                          <Button size="sm" variant="outline" onClick={() => {
-                            alert(JSON.stringify(activity.details, null, 2));
-                          }}>
-                            <FileText className="h-3 w-3 mr-1" />
-                            View
-                          </Button>
-                        ) : (
-                          <span className="text-muted-foreground text-sm">-</span>
-                        )}
-                      </TableCell>
+            <div>
+              <div className="overflow-x-auto">
+                <Table className="w-full">
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead className="w-auto">Timestamp</TableHead>
+                      <TableHead className="hidden md:table-cell w-auto">User</TableHead>
+                      <TableHead className="w-auto">Action</TableHead>
+                      <TableHead className="hidden lg:table-cell w-auto">Description</TableHead>
+                      <TableHead className="hidden xl:table-cell w-auto">IP Address</TableHead>
+                      <TableHead className="w-auto">Details</TableHead>
                     </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
+                  </TableHeader>
+                  <TableBody>
+                    {filteredActivities.map((activity) => (
+                      <TableRow key={activity.id}>
+                        <TableCell>
+                          <div className="space-y-1">
+                            <div className="flex items-center gap-2">
+                              <Clock className="h-3 w-3 text-muted-foreground" />
+                              {new Date(activity.created_at).toLocaleString()}
+                            </div>
+                            <div className="text-xs text-muted-foreground md:hidden">
+                              <User className="h-3 w-3 inline mr-1" />
+                              {activity.user_name}
+                            </div>
+                          </div>
+                        </TableCell>
+                        <TableCell className="hidden md:table-cell">
+                          <div className="flex items-center gap-2">
+                            <User className="h-3 w-3 text-muted-foreground" />
+                            {activity.user_name}
+                          </div>
+                        </TableCell>
+                        <TableCell>
+                          <div className="flex items-center gap-2">
+                            {getActionIcon(activity.action_type)}
+                            <Badge variant={getActionBadgeVariant(activity.action_type)}>
+                              {activity.action_type.replace('_', ' ')}
+                            </Badge>
+                          </div>
+                        </TableCell>
+                        <TableCell className="hidden lg:table-cell max-w-xs truncate">
+                          {activity.description}
+                        </TableCell>
+                        <TableCell className="hidden xl:table-cell">
+                          <code className="text-xs bg-muted px-2 py-1 rounded">
+                            {activity.ip_address}
+                          </code>
+                        </TableCell>
+                        <TableCell>
+                          <div className="space-y-1">
+                            {activity.details && Object.keys(activity.details).length > 0 ? (
+                              <Button size="sm" variant="outline" onClick={() => {
+                                alert(JSON.stringify(activity.details, null, 2));
+                              }}>
+                                <FileText className="h-3 w-3 mr-1" />
+                                <span className="hidden sm:inline">View</span>
+                              </Button>
+                            ) : (
+                              <span className="text-muted-foreground text-sm">-</span>
+                            )}
+                            <div className="text-xs text-muted-foreground lg:hidden truncate max-w-[200px]">
+                              {activity.description}
+                            </div>
+                            <div className="text-xs text-muted-foreground xl:hidden">
+                              <code className="bg-muted px-1 py-0.5 rounded text-xs">
+                                {activity.ip_address}
+                              </code>
+                            </div>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </div>
 
-              {/* Pagination */}
-              {totalPages > 1 && (
-                <div className="flex items-center justify-between mt-4">
-                  <div className="text-sm text-muted-foreground">
-                    Showing {((currentPage - 1) * itemsPerPage) + 1} to {Math.min(currentPage * itemsPerPage, totalCount)} of {totalCount} entries
-                  </div>
-                  <div className="flex gap-2">
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setCurrentPage(prev => Math.max(1, prev - 1))}
-                      disabled={currentPage === 1}
-                    >
-                      Previous
-                    </Button>
-                    <span className="flex items-center px-3 py-1 text-sm">
-                      Page {currentPage} of {totalPages}
-                    </span>
-                    <Button
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setCurrentPage(prev => Math.min(totalPages, prev + 1))}
-                      disabled={currentPage === totalPages}
-                    >
-                      Next
-                    </Button>
-                  </div>
-                </div>
-              )}
-            </>
+            </div>
           )}
         </CardContent>
       </Card>

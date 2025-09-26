@@ -12,6 +12,9 @@ export interface User {
   plant: string;
   zone?: string;
   avatar?: string;
+  plant_id?: string;
+  zone_id?: string;
+  area_id?: string;
 }
 
 interface AuthContextType {
@@ -118,6 +121,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             plant: profile.plant,
             zone: profile.zone,
             avatar: profile.avatar_url,
+            plant_id: profile.plant_id,
+            zone_id: profile.zone_id,
+            area_id: profile.area_id,
           };
           console.log('[Auth] Profile loaded, updating user', nextUser);
           setUser(nextUser);

@@ -19,7 +19,9 @@ import {
   MapPin,
   Calendar,
   CheckCircle,
-  XCircle
+  XCircle,
+  Edit,
+  Trash2
 } from 'lucide-react';
 import { toast } from '@/hooks/use-toast';
 
@@ -43,10 +45,14 @@ interface UserProfile {
   name: string;
   email: string;
   role: string;
-  plant: string;
-  zone: string | null;
-  area: string | null;
+  plant_id: string | null;
+  zone_id: string | null;
+  area_id: string | null;
   status: string;
+  // Dynamic data from foreign keys
+  plant?: { id: string; name: string; code: string } | null;
+  zone?: { id: string; name: string; code: string } | null;
+  area?: { id: string; name: string; code: string } | null;
 }
 
 interface Assignment {
@@ -59,6 +65,9 @@ interface Assignment {
   due_date: string;
   user_name?: string;
   checklist_name?: string;
+  plant_name?: string;
+  zone_name?: string;
+  area_name?: string;
 }
 
 export const ChecklistAssignments = () => {
@@ -73,56 +82,227 @@ export const ChecklistAssignments = () => {
   const [dueDate, setDueDate] = useState('');
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'completed' | 'overdue'>('all');
+  const [isEditAssignmentOpen, setIsEditAssignmentOpen] = useState(false);
+  const [editingAssignment, setEditingAssignment] = useState<Assignment | null>(null);
+  const [editDueDate, setEditDueDate] = useState('');
 
   useEffect(() => {
-    if (user?.role === 'admin') {
+    console.log('ChecklistAssignments useEffect - user:', user);
+    if (user?.role === 'admin' || user?.role === 'supervisor') {
       fetchData();
     }
   }, [user]);
 
+
   const fetchData = async () => {
     try {
-      // Fetch checklists with plant/zone/area names
-      const { data: checklistsData } = await supabase
+      console.log('Starting fetchData for user:', user);
+      
+      // Test basic checklist access first
+      console.log('Testing basic checklist access...');
+      const { data: testChecklists, error: testError } = await supabase
+        .from('checklists')
+        .select('id, name')
+        .limit(1);
+      
+      console.log('Basic checklist test:', { testChecklists, testError });
+      
+      if (testError) {
+        console.error('Error accessing checklists table:', testError);
+        throw testError;
+      }
+      
+      // Fetch checklists with plant/zone names
+      let checklistsQuery = supabase
         .from('checklists')
         .select(`
           *,
           plants(name),
-          zones(name),
-          areas(name)
+          zones(name)
         `)
         .eq('status', 'active');
 
-      // Fetch users
-      const { data: usersData } = await supabase
-        .from('profiles')
-        .select('*')
-        .eq('status', 'active')
-        .in('role', ['technician', 'supervisor', 'manager']);
+      // For supervisors, only show checklists that have been assigned to them by admins
+      if (user?.role === 'supervisor') {
+        console.log('Supervisor user:', { 
+          userId: user.id,
+          userRole: user.role,
+          zoneId: user.zone_id,
+          plantId: user.plant_id
+        });
 
-      // Fetch assignments with user and checklist names
-      const { data: assignmentsData } = await supabase
-        .from('checklist_assignments')
+        // First, get checklist IDs that have been assigned to this supervisor
+        const { data: supervisorAssignments } = await supabase
+          .from('checklist_assignments' as any)
+          .select('checklist_id')
+          .eq('user_id', user.id);
+        
+        const assignedChecklistIds = supervisorAssignments?.map(a => a.checklist_id) || [];
+        
+        if (assignedChecklistIds.length > 0) {
+          checklistsQuery = checklistsQuery.in('id', assignedChecklistIds);
+        } else {
+          // If no checklists assigned to supervisor, return empty
+          setChecklists([]);
+          setUsers([]);
+          setAssignments([]);
+          return;
+        }
+      }
+
+      const { data: checklistsData, error: checklistsError } = await checklistsQuery;
+
+      console.log('Checklists query result:', { 
+        checklistsData, 
+        checklistsError,
+        userRole: user?.role,
+        zoneId: user?.zone_id 
+      });
+
+      // Fetch users with dynamic data
+      console.log('Testing profiles access...');
+      const { data: testProfiles, error: profilesTestError } = await supabase
+        .from('profiles')
+        .select('user_id, name, role')
+        .limit(1);
+      
+      console.log('Basic profiles test:', { testProfiles, profilesTestError });
+      
+      if (profilesTestError) {
+        console.error('Error accessing profiles table:', profilesTestError);
+        throw profilesTestError;
+      }
+      
+      let usersQuery = supabase
+        .from('profiles')
         .select(`
           *,
-          profiles(name),
-          checklists(name)
-        `);
+          plant:plants(id, name, code),
+          zone:zones(id, name, code),
+          area:areas(id, name, code)
+        `)
+        .eq('status', 'active');
+
+      // For supervisors, only show technicians in their zone (all areas within the zone)
+      if (user?.role === 'supervisor') {
+        usersQuery = usersQuery
+          .eq('role', 'technician')
+          .eq('zone_id', user.zone_id);
+        // Note: This will include technicians from all areas within the zone
+      } else {
+        // For admins, show all roles
+        usersQuery = usersQuery.in('role', ['technician', 'supervisor', 'manager']);
+      }
+
+      const { data: usersData } = await usersQuery;
+
+      // First check if table exists with a simple query
+      const { data: tableCheck, error: tableError } = await supabase
+        .from('checklist_assignments' as any)
+        .select('id')
+        .limit(1);
+
+      console.log('Table check:', { tableCheck, tableError });
+
+      // Fetch assignments with basic data
+      let assignmentsQuery = supabase
+        .from('checklist_assignments' as any)
+        .select('*')
+        .order('created_at', { ascending: false });
+
+      // Role-based assignment filtering
+      if (user?.role === 'supervisor') {
+        const technicianIds = usersData?.map(u => u.user_id) || [];
+        
+        // Supervisors only see assignments they made to technicians in their zone
+        // They don't see assignments made to them by admins
+        console.log('Supervisor assignment filtering:', {
+          technicianIds,
+          userRole: user.role,
+          currentUserId: user.id,
+          userObject: user
+        });
+        
+        if (technicianIds.length > 0) {
+          assignmentsQuery = assignmentsQuery
+            .in('user_id', technicianIds)
+            .eq('assigned_by', user.id); // Only assignments made by this supervisor
+        } else {
+          // If no technicians in zone, return empty assignments
+          setAssignments([]);
+          return;
+        }
+      } else if (user?.role === 'manager') {
+        // Managers can view all assignments but cannot edit/delete
+        // No additional filtering needed - they see everything
+        console.log('Manager viewing all assignments');
+      }
+      // Admins see all assignments (no filtering)
+
+      const { data: assignmentsData, error: assignmentsError } = await assignmentsQuery;
+
+      console.log('Assignments query:', { assignmentsData, assignmentsError });
 
       setChecklists((checklistsData || []).map((c: any) => ({
         ...c,
         plant_name: c.plants?.name || 'Unknown',
         zone_name: c.zones?.name || 'All Zones',
-        area_name: c.areas?.name || 'All Areas'
+        area_name: 'All Areas' // Since we removed areas relationship
       })));
 
       setUsers(usersData || []);
 
-      setAssignments((assignmentsData || []).map((a: any) => ({
-        ...a,
-        user_name: a.profiles?.name || 'Unknown',
-        checklist_name: a.checklists?.name || 'Unknown'
-      })));
+      // Process assignments with manual name lookup
+      const mappedAssignments = (assignmentsData || []).map((assignment: any) => {
+        // Find the user name
+        const user = usersData?.find((u: any) => u.user_id === assignment.user_id);
+        const user_name = user?.name || 'Unknown User';
+        
+        // Find the assigned by name
+        const assignedBy = usersData?.find((u: any) => u.user_id === assignment.assigned_by);
+        const assigned_by_name = assignedBy?.name || 'Unknown';
+        
+        // Find the checklist name and details
+        const checklist = checklistsData?.find((c: any) => c.id === assignment.checklist_id);
+        const checklist_name = checklist?.name || 'Unknown Checklist';
+        const plant_name = checklist?.plants?.name || 'Unknown Plant';
+        const zone_name = checklist?.zones?.name || 'All Zones';
+        const area_name = 'All Areas'; // Since we removed areas relationship
+        
+        // Debug logging for first assignment
+        if (assignment.id === (assignmentsData as any)?.[0]?.id) {
+          console.log('Debug first assignment:', {
+            assignment,
+            user,
+            user_name,
+            checklist,
+            checklist_name,
+            plant_name,
+            zone_name,
+            area_name
+          });
+        }
+        
+        return {
+          ...assignment,
+          user_name,
+          assigned_by_name,
+          checklist_name,
+          plant_name,
+          zone_name,
+          area_name
+        };
+      });
+
+      console.log('Checklist assignments data:', {
+        assignmentsData,
+        assignmentsError,
+        mappedAssignments,
+        checklistsData,
+        usersData
+      });
+
+      setAssignments(mappedAssignments);
 
     } catch (error) {
       console.error('Error fetching data:', error);
@@ -132,16 +312,31 @@ export const ChecklistAssignments = () => {
   };
 
   const getEligibleUsers = (checklist: Checklist) => {
-    return users.filter(user => {
-      // Only supervisors and technicians can be assigned checklists
-      if (!['supervisor', 'technician'].includes(user.role)) {
+    return users.filter(eligibleUser => {
+      // Role-based filtering for different assignment workflows
+      if (user?.role === 'admin') {
+        // Admins assign to supervisors only
+        if (eligibleUser.role !== 'supervisor') {
+          return false;
+        }
+      } else if (user?.role === 'supervisor') {
+        // Supervisors assign to technicians in their zone only
+        if (eligibleUser.role !== 'technician') {
+          return false;
+        }
+        // Ensure technician is in supervisor's zone
+        if (eligibleUser.zone_id !== user.zone_id) {
+          return false;
+        }
+      } else if (user?.role === 'manager') {
+        // Managers can view but not assign
         return false;
       }
       
-      // Check if user's scope matches checklist scope
-      const plantMatch = user.plant === checklist.plant_name;
-      const zoneMatch = !checklist.zone_id || user.zone === checklist.zone_name || user.zone === null;
-      const areaMatch = !checklist.area_id || user.area === checklist.area_name || user.area === null;
+      // Check if user's scope matches checklist scope using foreign key IDs
+      const plantMatch = eligibleUser.plant_id === checklist.plant_id;
+      const zoneMatch = !checklist.zone_id || eligibleUser.zone_id === checklist.zone_id || eligibleUser.zone_id === null;
+      const areaMatch = !checklist.area_id || eligibleUser.area_id === checklist.area_id || eligibleUser.area_id === null;
       
       return plantMatch && zoneMatch && areaMatch;
     });
@@ -167,7 +362,7 @@ export const ChecklistAssignments = () => {
       }));
 
       const { error } = await supabase
-        .from('checklist_assignments')
+        .from('checklist_assignments' as any)
         .insert(assignmentInserts);
 
       if (error) throw error;
@@ -194,7 +389,7 @@ export const ChecklistAssignments = () => {
   const updateAssignmentStatus = async (assignmentId: string, status: string) => {
     try {
       const { error } = await supabase
-        .from('checklist_assignments')
+        .from('checklist_assignments' as any)
         .update({ status })
         .eq('id', assignmentId);
 
@@ -215,21 +410,96 @@ export const ChecklistAssignments = () => {
     }
   };
 
+  const openEditAssignment = (assignment: Assignment) => {
+    setEditingAssignment(assignment);
+    setEditDueDate(assignment.due_date);
+    setIsEditAssignmentOpen(true);
+  };
+
+  const updateAssignment = async () => {
+    if (!editingAssignment) return;
+
+    try {
+      const { error } = await supabase
+        .from('checklist_assignments' as any)
+        .update({ due_date: editDueDate })
+        .eq('id', editingAssignment.id);
+
+      if (error) throw error;
+
+      toast({
+        title: 'Assignment updated',
+        description: 'Assignment due date has been updated successfully',
+      });
+
+      setIsEditAssignmentOpen(false);
+      setEditingAssignment(null);
+      fetchData();
+    } catch (error: any) {
+      toast({
+        title: 'Error updating assignment',
+        description: error.message,
+        variant: 'destructive',
+      });
+    }
+  };
+
+  const deleteAssignment = async (assignmentId: string) => {
+    if (!confirm('Are you sure you want to delete this assignment?')) {
+      return;
+    }
+
+    try {
+      const { error } = await supabase
+        .from('checklist_assignments' as any)
+        .delete()
+        .eq('id', assignmentId);
+
+      if (error) throw error;
+
+      toast({
+        title: 'Assignment deleted',
+        description: 'Assignment has been deleted successfully',
+      });
+
+      fetchData();
+    } catch (error: any) {
+      toast({
+        title: 'Error deleting assignment',
+        description: error.message,
+        variant: 'destructive',
+      });
+    }
+  };
+
   const filteredAssignments = useMemo(() => {
-    return assignments.filter(assignment => {
+    console.log('Filtering assignments:', {
+      totalAssignments: assignments.length,
+      statusFilter,
+      searchTerm,
+      assignments: assignments
+    });
+    
+    const filtered = assignments.filter(assignment => {
       const matchesStatus = statusFilter === 'all' || assignment.status === statusFilter;
       const matchesSearch = !searchTerm || 
         `${assignment.user_name} ${assignment.checklist_name}`.toLowerCase().includes(searchTerm.toLowerCase());
       return matchesStatus && matchesSearch;
     });
+    
+    console.log('Filtered assignments:', filtered);
+    return filtered;
   }, [assignments, statusFilter, searchTerm]);
 
-  if (!user || user.role !== 'admin') {
+  console.log('User check:', { user, userRole: user?.role, isAdmin: user?.role === 'admin' });
+
+  if (!user || !['admin', 'supervisor', 'manager'].includes(user.role)) {
     return (
       <div className="flex items-center justify-center h-96">
         <div className="text-center">
           <Users className="mx-auto h-12 w-12 text-muted-foreground mb-4" />
-          <p className="text-muted-foreground">Access denied. Admin privileges required.</p>
+          <p className="text-muted-foreground">Access denied. Admin, Supervisor, or Manager privileges required.</p>
+          <p className="text-sm text-muted-foreground mt-2">Current role: {user?.role || 'Not logged in'}</p>
         </div>
       </div>
     );
@@ -248,18 +518,32 @@ export const ChecklistAssignments = () => {
       <div className="flex items-center justify-between">
         <div>
           <h1 className="text-3xl font-bold text-foreground">Checklist Assignments</h1>
-          <p className="text-muted-foreground">Assign checklists to users based on their scope and responsibilities</p>
+          {user?.role === 'admin' && (
+            <p className="text-muted-foreground">Assign checklists to supervisors and manage all assignments</p>
+          )}
+          {user?.role === 'supervisor' && (
+            <p className="text-muted-foreground">View your assigned checklists and assign them to technicians in your zone</p>
+          )}
+          {user?.role === 'manager' && (
+            <p className="text-muted-foreground">Review and monitor checklist assignments and submissions across all zones</p>
+          )}
         </div>
         <Dialog open={isAssignOpen} onOpenChange={setIsAssignOpen}>
           <DialogTrigger asChild>
             <Button className="rounded-xl">
               <UserPlus className="mr-2 h-4 w-4" />
-              Assign Checklist
+              {user?.role === 'admin' ? 'Assign to Supervisors' : 
+               user?.role === 'supervisor' ? 'Assign to Technicians' : 
+               'View Assignments'}
             </Button>
           </DialogTrigger>
           <DialogContent className="max-w-2xl">
             <DialogHeader>
-              <DialogTitle>Assign Checklist to Users</DialogTitle>
+              <DialogTitle>
+                {user?.role === 'admin' ? 'Assign Checklist to Supervisors' : 
+                 user?.role === 'supervisor' ? 'Assign Checklist to Technicians' : 
+                 'View Checklist Assignments'}
+              </DialogTitle>
             </DialogHeader>
             <div className="space-y-4">
               <div>
@@ -321,23 +605,23 @@ export const ChecklistAssignments = () => {
                         return <div className="text-sm text-muted-foreground">No eligible users found for this checklist scope</div>;
                       }
                       
-                      return eligibleUsers.map(user => (
-                        <div key={user.user_id} className="flex items-center space-x-2">
+                      return eligibleUsers.map(eligibleUser => (
+                        <div key={eligibleUser.user_id} className="flex items-center space-x-2">
                           <Checkbox
-                            id={user.user_id}
-                            checked={selectedUsers.includes(user.user_id)}
+                            id={eligibleUser.user_id}
+                            checked={selectedUsers.includes(eligibleUser.user_id)}
                             onCheckedChange={(checked) => {
                               if (checked) {
-                                setSelectedUsers(prev => [...prev, user.user_id]);
+                                setSelectedUsers(prev => [...prev, eligibleUser.user_id]);
                               } else {
-                                setSelectedUsers(prev => prev.filter(id => id !== user.user_id));
+                                setSelectedUsers(prev => prev.filter(id => id !== eligibleUser.user_id));
                               }
                             }}
                           />
-                          <Label htmlFor={user.user_id} className="flex-1">
-                            {user.name} ({user.role}) - {user.plant}
-                            {user.zone && ` - ${user.zone}`}
-                            {user.area && ` - ${user.area}`}
+                          <Label htmlFor={eligibleUser.user_id} className="flex-1">
+                            {eligibleUser.name} ({eligibleUser.role}) - {eligibleUser.plant?.name || 'Unknown Plant'}
+                            {eligibleUser.zone && ` - ${eligibleUser.zone.name}`}
+                            {eligibleUser.area && ` - ${eligibleUser.area.name}`}
                           </Label>
                         </div>
                       ));
@@ -372,7 +656,7 @@ export const ChecklistAssignments = () => {
       {/* Filters */}
       <Card className="rounded-2xl">
         <CardContent className="pt-6">
-          <div className="flex flex-wrap items-center gap-3">
+          <div className="flex  items-center gap-3">
             <Select value={statusFilter} onValueChange={(v: any) => setStatusFilter(v)}>
               <SelectTrigger className="min-w-[140px] rounded-xl">
                 <SelectValue placeholder="Status" />
@@ -416,73 +700,135 @@ export const ChecklistAssignments = () => {
               <p>No assignments found</p>
             </div>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>User</TableHead>
-                  <TableHead>Checklist</TableHead>
-                  <TableHead>Scope</TableHead>
-                  <TableHead>Due Date</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredAssignments.map((assignment) => (
-                  <TableRow key={assignment.id}>
-                    <TableCell className="font-medium">{assignment.user_name}</TableCell>
-                    <TableCell>{assignment.checklist_name}</TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-1 text-sm text-muted-foreground">
-                        <MapPin className="h-3 w-3" />
-                        Plant A - Zone B
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex items-center gap-1">
-                        <Calendar className="h-3 w-3" />
-                        {new Date(assignment.due_date).toLocaleDateString()}
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={
-                        assignment.status === 'completed' ? 'default' :
-                        assignment.status === 'overdue' ? 'destructive' : 'secondary'
-                      }>
-                        {assignment.status}
-                      </Badge>
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex gap-2">
-                        {assignment.status === 'active' && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => updateAssignmentStatus(assignment.id, 'completed')}
-                          >
-                            <CheckCircle className="h-3 w-3 mr-1" />
-                            Mark Complete
-                          </Button>
-                        )}
-                        {assignment.status === 'completed' && (
-                          <Button
-                            size="sm"
-                            variant="outline"
-                            onClick={() => updateAssignmentStatus(assignment.id, 'active')}
-                          >
-                            <XCircle className="h-3 w-3 mr-1" />
-                            Reopen
-                          </Button>
-                        )}
-                      </div>
-                    </TableCell>
+            <div className="overflow-x-auto">
+              <Table className="w-full">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="w-auto">
+                      {user?.role === 'admin' ? 'Supervisor' : 
+                       user?.role === 'supervisor' ? 'Technician' : 
+                       'User'}
+                    </TableHead>
+                    <TableHead className="hidden md:table-cell w-auto">Checklist</TableHead>
+                    <TableHead className="hidden lg:table-cell w-auto">Scope</TableHead>
+                    <TableHead className="w-auto">Due Date</TableHead>
+                    <TableHead className="w-auto">Status</TableHead>
+                    <TableHead className="w-auto">Actions</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {filteredAssignments.map((assignment) => (
+                    <TableRow key={assignment.id}>
+                      <TableCell className="font-medium">
+                        <div className="space-y-1">
+                          <div>{assignment.user_name}</div>
+                          <div className="text-xs text-muted-foreground md:hidden">
+                            {assignment.checklist_name}
+                          </div>
+                          <div className="text-xs text-muted-foreground lg:hidden">
+                            <MapPin className="h-3 w-3 inline mr-1" />
+                            {assignment.plant_name} - {assignment.zone_name}
+                            {assignment.area_name && assignment.area_name !== 'All Areas' && ` - ${assignment.area_name}`}
+                          </div>
+                        </div>
+                      </TableCell>
+                      <TableCell className="hidden md:table-cell">{assignment.checklist_name}</TableCell>
+                      <TableCell className="hidden lg:table-cell">
+                        <div className="flex items-center gap-1 text-sm text-muted-foreground">
+                          <MapPin className="h-3 w-3" />
+                          {assignment.plant_name} - {assignment.zone_name}
+                          {assignment.area_name && assignment.area_name !== 'All Areas' && ` - ${assignment.area_name}`}
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex items-center gap-1">
+                          <Calendar className="h-3 w-3" />
+                          {new Date(assignment.due_date).toLocaleDateString()}
+                        </div>
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={
+                          assignment.status === 'completed' ? 'default' :
+                          assignment.status === 'overdue' ? 'destructive' : 'secondary'
+                        }>
+                          {assignment.status}
+                        </Badge>
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex flex-col gap-1">
+                          {user?.role === 'supervisor' && assignment.status === 'active' && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => updateAssignmentStatus(assignment.id, 'completed')}
+                              className="text-xs h-7"
+                            >
+                              <CheckCircle className="h-3 w-3" />
+                              <span className="hidden sm:inline ml-1">Complete</span>
+                            </Button>
+                          )}
+                          {user?.role === 'supervisor' && assignment.status === 'completed' && (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              onClick={() => updateAssignmentStatus(assignment.id, 'active')}
+                              className="text-xs h-7"
+                            >
+                              <XCircle className="h-3 w-3" />
+                              <span className="hidden sm:inline ml-1">Reopen</span>
+                            </Button>
+                          )}
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => openEditAssignment(assignment)}
+                            className="text-xs h-7"
+                          >
+                            <Edit className="h-3 w-3" />
+                            <span className="hidden sm:inline ml-1">Edit</span>
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="outline"
+                            onClick={() => deleteAssignment(assignment.id)}
+                            className="text-xs h-7"
+                          >
+                            <Trash2 className="h-3 w-3" />
+                            <span className="hidden sm:inline ml-1">Delete</span>
+                          </Button>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
           )}
         </CardContent>
       </Card>
+
+      {/* Edit Assignment Dialog */}
+      <Dialog open={isEditAssignmentOpen} onOpenChange={setIsEditAssignmentOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit Assignment</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div>
+              <Label htmlFor="edit-due-date">Due Date</Label>
+              <Input
+                id="edit-due-date"
+                type="date"
+                value={editDueDate}
+                onChange={(e) => setEditDueDate(e.target.value)}
+              />
+            </div>
+            <Button onClick={updateAssignment} className="w-full">
+              Update Assignment
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

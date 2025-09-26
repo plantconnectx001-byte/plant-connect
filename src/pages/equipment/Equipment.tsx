@@ -29,6 +29,7 @@ interface Equipment {
 interface Area {
   id: string;
   name: string;
+  zone_id: string;
   zone_name: string;
   plant_name: string;
 }
@@ -36,12 +37,25 @@ interface Area {
 export const Equipment = () => {
   const { user } = useAuth();
   const [equipment, setEquipment] = useState<Equipment[]>([]);
+  const [plants, setPlants] = useState<Array<{id: string, name: string}>>([]);
+  const [zones, setZones] = useState<Array<{id: string, name: string, plant_id: string}>>([]);
   const [areas, setAreas] = useState<Area[]>([]);
   const [loading, setLoading] = useState(true);
   const [isAddEquipmentOpen, setIsAddEquipmentOpen] = useState(false);
+  const [isEditEquipmentOpen, setIsEditEquipmentOpen] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [statusFilter, setStatusFilter] = useState('all');
   const [newEquipment, setNewEquipment] = useState({
+    name: '',
+    equipment_no: '',
+    type: '',
+    plant_id: '',
+    zone_id: '',
+    area_id: '',
+    status: 'active'
+  });
+  const [editEquipmentData, setEditEquipmentData] = useState({
+    id: '',
     name: '',
     equipment_no: '',
     type: '',
@@ -67,12 +81,25 @@ export const Equipment = () => {
         `)
         .order('equipment_no');
 
+      // Fetch plants
+      const { data: plantsData } = await supabase
+        .from('plants')
+        .select('id, name')
+        .order('name');
+
+      // Fetch zones
+      const { data: zonesData } = await supabase
+        .from('zones')
+        .select('id, name, plant_id')
+        .order('name');
+
       // Fetch areas for dropdown
       const { data: areasData } = await supabase
         .from('areas')
         .select(`
           id,
           name,
+          zone_id,
           zones(name, plants(name))
         `)
         .order('name');
@@ -84,9 +111,12 @@ export const Equipment = () => {
         plant_name: e.areas?.zones?.plants?.name || 'Unknown'
       })) || []);
 
+      setPlants(plantsData || []);
+      setZones(zonesData || []);
       setAreas(areasData?.map(a => ({
         id: a.id,
         name: a.name,
+        zone_id: a.zone_id,
         zone_name: a.zones?.name || 'Unknown',
         plant_name: a.zones?.plants?.name || 'Unknown'
       })) || []);
@@ -102,8 +132,11 @@ export const Equipment = () => {
       const { error } = await supabase
         .from('equipment')
         .insert([{
-          ...newEquipment,
-          specifications: newEquipment.specifications ? JSON.parse(newEquipment.specifications) : null
+          name: newEquipment.name,
+          equipment_no: newEquipment.equipment_no,
+          type: newEquipment.type,
+          area_id: newEquipment.area_id,
+          status: newEquipment.status
         }]);
 
       if (error) throw error;
@@ -118,9 +151,10 @@ export const Equipment = () => {
         name: '',
         equipment_no: '',
         type: '',
+        plant_id: '',
+        zone_id: '',
         area_id: '',
-        status: 'active',
-        specifications: ''
+        status: 'active'
       });
       fetchData();
     } catch (error: any) {
@@ -152,6 +186,81 @@ export const Equipment = () => {
       toast({
         title: 'Error updating equipment',
         description: 'Failed to update equipment status',
+        variant: 'destructive',
+      });
+    }
+  };
+
+  const editEquipment = (equipment: Equipment) => {
+    setEditEquipmentData({
+      id: equipment.id,
+      name: equipment.name,
+      equipment_no: equipment.equipment_no,
+      type: equipment.type,
+      area_id: equipment.area_id,
+      status: equipment.status,
+      specifications: equipment.specifications || ''
+    });
+    setIsEditEquipmentOpen(true);
+  };
+
+  const deleteEquipment = async (equipmentId: string) => {
+    if (!confirm('Are you sure you want to delete this equipment? This action cannot be undone.')) {
+      return;
+    }
+
+    try {
+      const { error } = await supabase
+        .from('equipment')
+        .delete()
+        .eq('id', equipmentId);
+
+      if (error) throw error;
+
+      toast({
+        title: 'Equipment deleted',
+        description: 'Equipment has been successfully deleted',
+      });
+
+      fetchData();
+    } catch (error) {
+      console.error('Error deleting equipment:', error);
+      toast({
+        title: 'Error deleting equipment',
+        description: 'Failed to delete equipment',
+        variant: 'destructive',
+      });
+    }
+  };
+
+  const saveEquipmentEdit = async () => {
+    try {
+      const { error } = await supabase
+        .from('equipment')
+        .update({
+          name: editEquipmentData.name,
+          equipment_no: editEquipmentData.equipment_no,
+          type: editEquipmentData.type,
+          area_id: editEquipmentData.area_id,
+          status: editEquipmentData.status,
+          specifications: editEquipmentData.specifications ? JSON.parse(editEquipmentData.specifications) : null
+        })
+        .eq('id', editEquipmentData.id);
+
+      if (error) throw error;
+
+      toast({
+        title: 'Equipment updated',
+        description: 'Equipment has been successfully updated',
+      });
+
+      setIsEditEquipmentOpen(false);
+      fetchData();
+    } catch (error) {
+      console.error('Error updating equipment:', error);
+      toast({
+        title: 'Error updating equipment',
+        description: 'Failed to update equipment',
         variant: 'destructive',
       });
     }
@@ -236,15 +345,49 @@ export const Equipment = () => {
                 />
               </div>
               <div>
+                <Label htmlFor="equipment-plant">Plant</Label>
+                <Select value={newEquipment.plant_id} onValueChange={(value) => {
+                  setNewEquipment(prev => ({ ...prev, plant_id: value, zone_id: '', area_id: '' }));
+                }}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select plant" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {plants.map((plant) => (
+                      <SelectItem key={plant.id} value={plant.id}>
+                        {plant.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <Label htmlFor="equipment-zone">Zone</Label>
+                <Select value={newEquipment.zone_id} onValueChange={(value) => {
+                  setNewEquipment(prev => ({ ...prev, zone_id: value, area_id: '' }));
+                }}>
+                  <SelectTrigger>
+                    <SelectValue placeholder="Select zone" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {zones.filter(zone => zone.plant_id === newEquipment.plant_id).map((zone) => (
+                      <SelectItem key={zone.id} value={zone.id}>
+                        {zone.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
                 <Label htmlFor="equipment-area">Area</Label>
                 <Select value={newEquipment.area_id} onValueChange={(value) => setNewEquipment(prev => ({ ...prev, area_id: value }))}>
                   <SelectTrigger>
                     <SelectValue placeholder="Select area" />
                   </SelectTrigger>
                   <SelectContent>
-                    {areas.map((area) => (
+                    {areas.filter(area => area.zone_id === newEquipment.zone_id).map((area) => (
                       <SelectItem key={area.id} value={area.id}>
-                        {area.name} ({area.zone_name}, {area.plant_name})
+                        {area.name}
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -262,16 +405,6 @@ export const Equipment = () => {
                     <SelectItem value="maintenance">Maintenance</SelectItem>
                   </SelectContent>
                 </Select>
-              </div>
-              <div>
-                <Label htmlFor="equipment-specs">Specifications (JSON)</Label>
-                <Textarea
-                  id="equipment-specs"
-                  value={newEquipment.specifications}
-                  onChange={(e) => setNewEquipment(prev => ({ ...prev, specifications: e.target.value }))}
-                  placeholder='{"capacity": "1000L", "pressure": "10 bar"}'
-                  rows={3}
-                />
               </div>
               <Button onClick={createEquipment} className="w-full">
                 Create Equipment
@@ -323,64 +456,164 @@ export const Equipment = () => {
               <p>No equipment found</p>
             </div>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Equipment No</TableHead>
-                  <TableHead>Name</TableHead>
-                  <TableHead>Type</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead>Area</TableHead>
-                  <TableHead>Zone</TableHead>
-                  <TableHead>Plant</TableHead>
-                  <TableHead>Created</TableHead>
-                  <TableHead>Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredEquipment.map((item) => (
-                  <TableRow key={item.id}>
-                    <TableCell className="font-medium">{item.equipment_no}</TableCell>
-                    <TableCell>{item.name}</TableCell>
-                    <TableCell>
-                      <Badge variant="outline">{item.type}</Badge>
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={getStatusBadgeVariant(item.status)}>
-                        {item.status}
-                      </Badge>
-                    </TableCell>
-                    <TableCell>{item.area_name}</TableCell>
-                    <TableCell>{item.zone_name}</TableCell>
-                    <TableCell>{item.plant_name}</TableCell>
-                    <TableCell>
-                      {new Date(item.created_at).toLocaleDateString()}
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex gap-2">
-                        <Button size="sm" variant="outline">
-                          <Edit className="h-3 w-3 mr-1" />
-                          Edit
-                        </Button>
-                        <Select value={item.status} onValueChange={(value) => updateEquipmentStatus(item.id, value)}>
-                          <SelectTrigger className="w-24">
-                            <SelectValue />
-                          </SelectTrigger>
-                          <SelectContent>
-                            <SelectItem value="active">Active</SelectItem>
-                            <SelectItem value="inactive">Inactive</SelectItem>
-                            <SelectItem value="maintenance">Maintenance</SelectItem>
-                          </SelectContent>
-                        </Select>
-                      </div>
-                    </TableCell>
+            <div className="overflow-x-auto">
+              <Table className="w-full">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="w-auto">Equipment No</TableHead>
+                    <TableHead className="hidden md:table-cell w-auto">Name</TableHead>
+                    <TableHead className="w-auto">Type</TableHead>
+                    <TableHead className="w-auto">Status</TableHead>
+                    <TableHead className="hidden lg:table-cell w-auto">Area</TableHead>
+                    <TableHead className="hidden xl:table-cell w-auto">Zone</TableHead>
+                    <TableHead className="hidden xl:table-cell w-auto">Plant</TableHead>
+                    <TableHead className="hidden lg:table-cell w-auto">Created</TableHead>
+                    <TableHead className="w-auto">Actions</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                </TableHeader>
+                <TableBody>
+                  {filteredEquipment.map((item) => (
+                    <TableRow key={item.id}>
+                      <TableCell className="font-medium">
+                        <div className="space-y-1">
+                          <div>{item.equipment_no}</div>
+                          <div className="text-xs text-muted-foreground md:hidden">
+                            {item.name}
+                          </div>
+                          <div className="text-xs text-muted-foreground lg:hidden">
+                            {item.area_name}
+                          </div>
+                        </div>
+                      </TableCell>
+                      <TableCell className="hidden md:table-cell">{item.name}</TableCell>
+                      <TableCell>
+                        <Badge variant="outline">{item.type}</Badge>
+                      </TableCell>
+                      <TableCell>
+                        <Badge variant={getStatusBadgeVariant(item.status)}>
+                          {item.status}
+                        </Badge>
+                      </TableCell>
+                      <TableCell className="hidden lg:table-cell">{item.area_name}</TableCell>
+                      <TableCell className="hidden xl:table-cell">{item.zone_name}</TableCell>
+                      <TableCell className="hidden xl:table-cell">{item.plant_name}</TableCell>
+                      <TableCell className="hidden lg:table-cell">
+                        {new Date(item.created_at).toLocaleDateString()}
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex flex-col gap-1">
+                          <Button size="sm" variant="outline" className="text-xs h-7" onClick={() => editEquipment(item)}>
+                            <Edit className="h-3 w-3" />
+                            <span className="hidden sm:inline ml-1">Edit</span>
+                          </Button>
+                          <Button size="sm" variant="outline" className="text-xs h-7 text-destructive hover:text-destructive" onClick={() => deleteEquipment(item.id)}>
+                            <Trash2 className="h-3 w-3" />
+                            <span className="hidden sm:inline ml-1">Delete</span>
+                          </Button>
+                          <Select value={item.status} onValueChange={(value) => updateEquipmentStatus(item.id, value)}>
+                            <SelectTrigger className="w-20 h-7 text-xs">
+                              <SelectValue />
+                            </SelectTrigger>
+                            <SelectContent>
+                              <SelectItem value="active">Active</SelectItem>
+                              <SelectItem value="inactive">Inactive</SelectItem>
+                              <SelectItem value="maintenance">Maintenance</SelectItem>
+                            </SelectContent>
+                          </Select>
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
           )}
         </CardContent>
       </Card>
+
+      {/* Edit Equipment Dialog */}
+      <Dialog open={isEditEquipmentOpen} onOpenChange={setIsEditEquipmentOpen}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Edit Equipment</DialogTitle>
+          </DialogHeader>
+          <div className="space-y-4">
+            <div>
+              <Label htmlFor="edit-equipment-name">Equipment Name</Label>
+              <Input
+                id="edit-equipment-name"
+                value={editEquipmentData.name}
+                onChange={(e) => setEditEquipmentData(prev => ({ ...prev, name: e.target.value }))}
+                placeholder="Enter equipment name"
+              />
+            </div>
+            <div>
+              <Label htmlFor="edit-equipment-no">Equipment Number</Label>
+              <Input
+                id="edit-equipment-no"
+                value={editEquipmentData.equipment_no}
+                onChange={(e) => setEditEquipmentData(prev => ({ ...prev, equipment_no: e.target.value }))}
+                placeholder="Enter equipment number"
+              />
+            </div>
+            <div>
+              <Label htmlFor="edit-equipment-type">Equipment Type</Label>
+              <Input
+                id="edit-equipment-type"
+                value={editEquipmentData.type}
+                onChange={(e) => setEditEquipmentData(prev => ({ ...prev, type: e.target.value }))}
+                placeholder="Enter equipment type"
+              />
+            </div>
+            <div>
+              <Label htmlFor="edit-equipment-area">Area</Label>
+              <Select value={editEquipmentData.area_id} onValueChange={(value) => setEditEquipmentData(prev => ({ ...prev, area_id: value }))}>
+                <SelectTrigger>
+                  <SelectValue placeholder="Select area" />
+                </SelectTrigger>
+                <SelectContent>
+                  {areas.map((area) => (
+                    <SelectItem key={area.id} value={area.id}>
+                      {area.name} ({area.zone_name} - {area.plant_name})
+                    </SelectItem>
+                  ))}
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label htmlFor="edit-equipment-status">Status</Label>
+              <Select value={editEquipmentData.status} onValueChange={(value) => setEditEquipmentData(prev => ({ ...prev, status: value }))}>
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="active">Active</SelectItem>
+                  <SelectItem value="inactive">Inactive</SelectItem>
+                  <SelectItem value="maintenance">Maintenance</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <div>
+              <Label htmlFor="edit-equipment-specs">Specifications (JSON)</Label>
+              <Textarea
+                id="edit-equipment-specs"
+                value={editEquipmentData.specifications}
+                onChange={(e) => setEditEquipmentData(prev => ({ ...prev, specifications: e.target.value }))}
+                placeholder="Enter specifications as JSON"
+                rows={3}
+              />
+            </div>
+            <div className="flex gap-2 pt-4">
+              <Button onClick={saveEquipmentEdit} className="flex-1">
+                Save Changes
+              </Button>
+              <Button variant="outline" onClick={() => setIsEditEquipmentOpen(false)}>
+                Cancel
+              </Button>
+            </div>
+          </div>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 };

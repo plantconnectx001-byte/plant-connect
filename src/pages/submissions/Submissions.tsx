@@ -190,71 +190,86 @@ export const Submissions = () => {
               <p>No submissions found</p>
             </div>
           ) : (
-            <Table>
-              <TableHeader>
-                <TableRow>
-                  <TableHead>Checklist</TableHead>
-                  {user.role !== 'technician' && <TableHead>Technician</TableHead>}
-                  <TableHead>Status</TableHead>
-                  <TableHead>Sync Status</TableHead>
-                  <TableHead>Issues</TableHead>
-                  <TableHead>Submitted</TableHead>
-                  <TableHead>Actions</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {filteredSubmissions.map((submission) => (
-                  <TableRow key={submission.id}>
-                    <TableCell className="font-medium">{submission.checklist_name}</TableCell>
-                    {user.role !== 'technician' && (
-                      <TableCell>{submission.technician_name}</TableCell>
-                    )}
-                    <TableCell>
-                      <div className="flex items-center gap-2">
-                        {getStatusIcon(submission.status)}
-                        <Badge variant={getStatusBadgeVariant(submission.status)}>
-                          {submission.status}
-                        </Badge>
-                      </div>
-                    </TableCell>
-                    <TableCell>
-                      <Badge variant={getSyncStatusBadgeVariant(submission.sync_status)}>
-                        {submission.sync_status.replace('_', ' ')}
-                      </Badge>
-                    </TableCell>
-                    <TableCell>
-                      {submission.issues_count > 0 ? (
-                        <Badge variant="destructive">
-                          {submission.issues_count} issues
-                        </Badge>
-                      ) : (
-                        <Badge variant="outline">No issues</Badge>
+            <div className="overflow-x-auto">
+              <Table className="w-full">
+                <TableHeader>
+                  <TableRow>
+                    <TableHead className="w-auto">Checklist</TableHead>
+                    {user.role !== 'technician' && <TableHead className="hidden md:table-cell w-auto">Technician</TableHead>}
+                    <TableHead className="w-auto">Status</TableHead>
+                    <TableHead className="hidden lg:table-cell w-auto">Sync Status</TableHead>
+                    <TableHead className="w-auto">Issues</TableHead>
+                    <TableHead className="hidden xl:table-cell w-auto">Submitted</TableHead>
+                    <TableHead className="w-auto">Actions</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {filteredSubmissions.map((submission) => (
+                    <TableRow key={submission.id}>
+                      <TableCell className="font-medium">
+                        <div className="space-y-1">
+                          <div>{submission.checklist_name}</div>
+                          {user.role !== 'technician' && (
+                            <div className="text-xs text-muted-foreground md:hidden">
+                              {submission.technician_name}
+                            </div>
+                          )}
+                          <div className="text-xs text-muted-foreground xl:hidden">
+                            {new Date(submission.submitted_at).toLocaleString()}
+                          </div>
+                        </div>
+                      </TableCell>
+                      {user.role !== 'technician' && (
+                        <TableCell className="hidden md:table-cell">{submission.technician_name}</TableCell>
                       )}
-                    </TableCell>
-                    <TableCell>
-                      {new Date(submission.submitted_at).toLocaleString()}
-                    </TableCell>
-                    <TableCell>
-                      <div className="flex gap-2">
-                        <Link to={`/submissions/${submission.id}`}>
-                          <Button size="sm" variant="outline">
-                            <Eye className="mr-1 h-3 w-3" />
-                            View
-                          </Button>
-                        </Link>
-                        {user.role !== 'technician' && submission.status === 'pending' && (
-                          <Link to={`/submissions/${submission.id}/review`}>
-                            <Button size="sm">
-                              Review
+                      <TableCell>
+                        <div className="flex items-center gap-2">
+                          {getStatusIcon(submission.status)}
+                          <Badge variant={getStatusBadgeVariant(submission.status)}>
+                            {submission.status}
+                          </Badge>
+                        </div>
+                      </TableCell>
+                      <TableCell className="hidden lg:table-cell">
+                        <Badge variant={getSyncStatusBadgeVariant(submission.sync_status)}>
+                          {submission.sync_status.replace('_', ' ')}
+                        </Badge>
+                      </TableCell>
+                      <TableCell>
+                        {submission.issues_count > 0 ? (
+                          <Badge variant="destructive">
+                            {submission.issues_count} issues
+                          </Badge>
+                        ) : (
+                          <Badge variant="outline">No issues</Badge>
+                        )}
+                      </TableCell>
+                      <TableCell className="hidden xl:table-cell">
+                        {new Date(submission.submitted_at).toLocaleString()}
+                      </TableCell>
+                      <TableCell>
+                        <div className="flex flex-col gap-1">
+                          <Link to={`/submissions/${submission.id}`}>
+                            <Button size="sm" variant="outline" className="text-xs h-7">
+                              <Eye className="mr-1 h-3 w-3" />
+                              <span className="hidden sm:inline">View</span>
                             </Button>
                           </Link>
-                        )}
-                      </div>
-                    </TableCell>
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+                          {user.role !== 'technician' && submission.status === 'pending' && (
+                            <Link to={`/submissions/${submission.id}/review`}>
+                              <Button size="sm" className="text-xs h-7">
+                                <span className="hidden sm:inline">Review</span>
+                                <span className="sm:hidden">Rev</span>
+                              </Button>
+                            </Link>
+                          )}
+                        </div>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
           )}
         </CardContent>
       </Card>

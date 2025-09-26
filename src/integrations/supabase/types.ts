@@ -79,6 +79,70 @@ export type Database = {
           },
         ]
       }
+      checklist_assignments: {
+        Row: {
+          assigned_at: string
+          assigned_by: string
+          checklist_id: string
+          completed_at: string | null
+          created_at: string
+          due_date: string | null
+          id: string
+          notes: string | null
+          status: string
+          updated_at: string
+          user_id: string
+        }
+        Insert: {
+          assigned_at?: string
+          assigned_by: string
+          checklist_id: string
+          completed_at?: string | null
+          created_at?: string
+          due_date?: string | null
+          id?: string
+          notes?: string | null
+          status?: string
+          updated_at?: string
+          user_id: string
+        }
+        Update: {
+          assigned_at?: string
+          assigned_by?: string
+          checklist_id?: string
+          completed_at?: string | null
+          created_at?: string
+          due_date?: string | null
+          id?: string
+          notes?: string | null
+          status?: string
+          updated_at?: string
+          user_id?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "checklist_assignments_checklist_id_fkey"
+            columns: ["checklist_id"]
+            isOneToOne: false
+            referencedRelation: "checklists"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "checklist_assignments_user_id_fkey"
+            columns: ["user_id"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["user_id"]
+          },
+          {
+            foreignKeyName: "checklist_assignments_assigned_by_fkey"
+            columns: ["assigned_by"]
+            isOneToOne: false
+            referencedRelation: "profiles"
+            referencedColumns: ["user_id"]
+          },
+        ]
+      }
       checklists: {
         Row: {
           created_at: string
@@ -347,45 +411,70 @@ export type Database = {
       }
       profiles: {
         Row: {
+          area_id: string | null
           avatar_url: string | null
           created_at: string
           email: string
           id: string
           name: string
-          plant: string
+          plant_id: string | null
           role: string
           status: string
           updated_at: string
           user_id: string
-          zone: string | null
+          zone_id: string | null
         }
         Insert: {
+          area_id?: string | null
           avatar_url?: string | null
           created_at?: string
           email: string
           id?: string
           name: string
-          plant: string
+          plant_id?: string | null
           role: string
           status?: string
           updated_at?: string
           user_id: string
-          zone?: string | null
+          zone_id?: string | null
         }
         Update: {
+          area_id?: string | null
           avatar_url?: string | null
           created_at?: string
           email?: string
           id?: string
           name?: string
-          plant?: string
+          plant_id?: string | null
           role?: string
           status?: string
           updated_at?: string
           user_id?: string
-          zone?: string | null
+          zone_id?: string | null
         }
-        Relationships: []
+        Relationships: [
+          {
+            foreignKeyName: "profiles_plant_id_fkey"
+            columns: ["plant_id"]
+            isOneToOne: false
+            referencedRelation: "plants"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "profiles_zone_id_fkey"
+            columns: ["zone_id"]
+            isOneToOne: false
+            referencedRelation: "zones"
+            referencedColumns: ["id"]
+          },
+          {
+            foreignKeyName: "profiles_area_id_fkey"
+            columns: ["area_id"]
+            isOneToOne: false
+            referencedRelation: "areas"
+            referencedColumns: ["id"]
+          },
+        ]
       }
       submissions: {
         Row: {

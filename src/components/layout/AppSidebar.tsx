@@ -25,7 +25,7 @@ const getNavigationItems = (userRole: string, userScope: any) => {
 
   const roleBasedItems = {
     technician: [
-      { title: 'Checklists', url: '/checklists', icon: ClipboardList },
+      { title: 'My Checklists', url: '/checklist-submissions', icon: ClipboardList },
       { title: 'Logbook', url: '/logbook', icon: BookOpen },
       { title: 'Submissions', url: '/submissions', icon: Send },
     ],
