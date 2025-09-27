@@ -60,8 +60,7 @@ export const Equipment = () => {
     equipment_no: '',
     type: '',
     area_id: '',
-    status: 'active',
-    specifications: ''
+    status: 'active'
   });
 
   useEffect(() => {
@@ -198,8 +197,7 @@ export const Equipment = () => {
       equipment_no: equipment.equipment_no,
       type: equipment.type,
       area_id: equipment.area_id,
-      status: equipment.status,
-      specifications: equipment.specifications || ''
+      status: equipment.status
     });
     setIsEditEquipmentOpen(true);
   };
@@ -242,8 +240,7 @@ export const Equipment = () => {
           equipment_no: editEquipmentData.equipment_no,
           type: editEquipmentData.type,
           area_id: editEquipmentData.area_id,
-          status: editEquipmentData.status,
-          specifications: editEquipmentData.specifications ? JSON.parse(editEquipmentData.specifications) : null
+          status: editEquipmentData.status
         })
         .eq('id', editEquipmentData.id);
 
@@ -592,16 +589,6 @@ export const Equipment = () => {
                   <SelectItem value="maintenance">Maintenance</SelectItem>
                 </SelectContent>
               </Select>
-            </div>
-            <div>
-              <Label htmlFor="edit-equipment-specs">Specifications (JSON)</Label>
-              <Textarea
-                id="edit-equipment-specs"
-                value={editEquipmentData.specifications}
-                onChange={(e) => setEditEquipmentData(prev => ({ ...prev, specifications: e.target.value }))}
-                placeholder="Enter specifications as JSON"
-                rows={3}
-              />
             </div>
             <div className="flex gap-2 pt-4">
               <Button onClick={saveEquipmentEdit} className="flex-1">

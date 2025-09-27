@@ -25,26 +25,21 @@ const getNavigationItems = (userRole: string, userScope: any) => {
 
   const roleBasedItems = {
     technician: [
-      { title: 'My Checklists', url: '/checklist-submissions', icon: ClipboardList },
       { title: 'Logbook', url: '/logbook', icon: BookOpen },
       { title: 'Submissions', url: '/submissions', icon: Send },
     ],
     supervisor: [
-      { title: 'Team', url: '/team-management', icon: Users },
-      { title: 'Checklists', url: '/checklist-library', icon: ClipboardList },
       { title: 'Assignments', url: '/checklist-assignments', icon: Users },
       { title: 'Submissions', url: '/submissions', icon: Send },
       { title: 'Issues', url: '/issues', icon: AlertTriangle },
-      { title: 'Reports', url: '/reports', icon: FileText },
+      { title: 'Activity Log', url: '/activity', icon: Activity },
     ],
     manager: [
       { title: 'Team', url: '/team-management', icon: Users },
-      { title: 'Checklists', url: '/checklist-library', icon: ClipboardList },
       { title: 'Assignments', url: '/checklist-assignments', icon: Users },
       { title: 'Submissions', url: '/submissions', icon: Send },
       { title: 'Issues', url: '/issues', icon: AlertTriangle },
-      { title: 'Reports', url: '/reports', icon: FileText },
-      { title: 'Analytics', url: '/analytics', icon: Activity },
+      { title: 'Activity Log', url: '/activity', icon: Activity },
     ],
     admin: [
       { title: 'Users', url: '/users', icon: Users },

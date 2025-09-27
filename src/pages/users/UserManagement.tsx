@@ -79,6 +79,10 @@ export const UserManagement = () => {
     try {
       console.log('Testing RPC functions...');
       
+      // Test the new test function
+      const { data: testData, error: testError } = await supabase.rpc('test_profile_creation');
+      console.log('Profile creation test result:', { testData, testError });
+      
       // Test ensure_user_profile
       const { data: ensureData, error: ensureError } = await supabase.rpc('ensure_user_profile', {
         user_email: 'test@example.com'
@@ -101,6 +105,10 @@ export const UserManagement = () => {
         .limit(1);
       
       console.log('Profile query result:', { profiles, profileError });
+      
+      // Test fix missing profiles function
+      const { data: fixData, error: fixError } = await supabase.rpc('fix_missing_profiles');
+      console.log('Fix missing profiles result:', { fixData, fixError });
       
       toast({
         title: "RPC Test Complete",
@@ -266,10 +274,10 @@ export const UserManagement = () => {
       // Step 2: Wait for trigger to create profile (with retry logic)
       let profileCreated = false;
       let retryCount = 0;
-      const maxRetries = 5;
+      const maxRetries = 3;
       
       while (!profileCreated && retryCount < maxRetries) {
-        await new Promise(resolve => setTimeout(resolve, 1000)); // Wait 1 second
+        await new Promise(resolve => setTimeout(resolve, 2000)); // Wait 2 seconds
         
         const { data: profiles, error: profileError } = await supabase
           .from('profiles')
@@ -761,9 +769,6 @@ export const UserManagement = () => {
           <p className="text-muted-foreground">Create, deactivate, and assign roles/locations to users</p>
         </div>
         <div className="flex gap-2">
-          <Button onClick={testRPCFunction} variant="outline" className="rounded-xl">
-            Test RPC
-          </Button>
           <Dialog open={isAddUserOpen} onOpenChange={setIsAddUserOpen}>
             <DialogTrigger asChild>
               <Button className="rounded-xl">
@@ -1164,6 +1169,18 @@ export const UserManagement = () => {
                     <Button onClick={saveUserEdit} className="rounded-xl">
                       Save Changes
                     </Button>
+                    {(selectedUser?.role === 'supervisor' || selectedUser?.role === 'technician') && (
+                      <Button 
+                        onClick={() => {
+                          setIsUserEditOpen(false);
+                          openTeamAssignment(selectedUser);
+                        }} 
+                        variant="outline" 
+                        className="rounded-xl"
+                      >
+                        Team Assignment
+                      </Button>
+                    )}
                     <Button 
                       onClick={() => setIsUserEditOpen(false)} 
                       variant="outline" 
@@ -1263,7 +1280,6 @@ export const UserManagement = () => {
                     <TableHead className="hidden xl:table-cell w-auto">Zone</TableHead>
                     <TableHead className="hidden xl:table-cell w-auto">Area</TableHead>
                     <TableHead className="w-auto">Status</TableHead>
-                    <TableHead className="hidden lg:table-cell w-auto">Created</TableHead>
                     <TableHead className="w-auto">Actions</TableHead>
                   </TableRow>
                 </TableHeader>
@@ -1299,9 +1315,6 @@ export const UserManagement = () => {
                         {userProfile.status}
                       </Badge>
                     </TableCell>
-                    <TableCell className="hidden lg:table-cell">
-                      {new Date(userProfile.created_at).toLocaleDateString()}
-                    </TableCell>
                     <TableCell>
                       <div className="flex flex-col gap-1">
                         <Button 
@@ -1313,17 +1326,6 @@ export const UserManagement = () => {
                           <Edit className="h-3 w-3" />
                           <span className="hidden sm:inline ml-1">Edit</span>
                         </Button>
-                        {(userProfile.role === 'supervisor' || userProfile.role === 'technician') && (
-                          <Button 
-                            size="sm" 
-                            variant="outline"
-                            onClick={() => openTeamAssignment(userProfile)}
-                            className="text-xs h-7"
-                          >
-                            <span className="hidden sm:inline">Team</span>
-                            <span className="sm:hidden">T</span>
-                          </Button>
-                        )}
                         {userProfile.role !== 'admin' && userProfile.user_id !== user?.id && (
                           <Button 
                             size="sm" 

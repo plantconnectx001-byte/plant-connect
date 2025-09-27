@@ -12,13 +12,16 @@ import { ManagerDashboard } from "@/pages/dashboard/ManagerDashboard";
 import { AdminDashboard } from "@/pages/dashboard/AdminDashboard";
 import { ChecklistList } from "@/pages/checklists/ChecklistList";
 import { ChecklistForm } from "@/pages/checklists/ChecklistForm";
+import { ChecklistView } from "@/pages/checklists/ChecklistView";
 import { Logbook } from "@/pages/logbook/Logbook";
 import { Submissions } from "@/pages/submissions/Submissions";
+import { SubmissionPreview } from "@/pages/submissions/SubmissionPreview";
 import { Issues } from "@/pages/issues/Issues";
 import { UserManagement } from "@/pages/users/UserManagement";
 import { Locations } from "@/pages/locations/Locations";
 import { Equipment } from "@/pages/equipment/Equipment";
 import { ActivityLog as OriginalActivityLog } from "@/pages/activity-log/ActivityLog";
+import { ActivityLogbook } from "@/pages/logbook/ActivityLogbook";
 import { Settings } from "@/pages/settings/Settings";
 import { ChecklistLibrary } from "@/pages/checklist-library/ChecklistLibrary";
 import { ChecklistEditor } from "@/pages/checklist-library/ChecklistEditor";
@@ -100,6 +103,23 @@ const DashboardRouter = () => {
   }
 };
 
+const ChecklistsRouter = () => {
+  const { user } = useAuth();
+  
+  if (!user) return null;
+  
+  console.log('[Route] ChecklistsRouter select by role', { role: user.role });
+  switch (user.role) {
+    case 'supervisor':
+    case 'manager':
+    case 'admin':
+      return <ChecklistList />;
+    default:
+      console.warn('[Route] Unknown role, redirecting to /404', { role: (user as any).role });
+      return <Navigate to="/404" replace />;
+  }
+};
+
 const App = () => (
   <QueryClientProvider client={queryClient}>
     <AuthProvider>
@@ -122,7 +142,7 @@ const App = () => (
               path="/checklists" 
               element={
                 <ProtectedRoute>
-                  <ChecklistList />
+                  <ChecklistsRouter />
                 </ProtectedRoute>
               } 
             />
@@ -135,10 +155,18 @@ const App = () => (
               } 
             />
             <Route 
+              path="/checklists/:id/view" 
+              element={
+                <ProtectedRoute>
+                  <ChecklistView />
+                </ProtectedRoute>
+              } 
+            />
+            <Route 
               path="/logbook" 
               element={
                 <ProtectedRoute>
-                  <Logbook />
+                  <ActivityLogbook />
                 </ProtectedRoute>
               } 
             />
@@ -147,6 +175,14 @@ const App = () => (
               element={
                 <ProtectedRoute>
                   <Submissions />
+                </ProtectedRoute>
+              } 
+            />
+            <Route 
+              path="/submissions/:id" 
+              element={
+                <ProtectedRoute>
+                  <SubmissionPreview />
                 </ProtectedRoute>
               } 
             />
@@ -248,7 +284,7 @@ const App = () => (
               path="/activity-log" 
               element={
                 <ProtectedRoute>
-                  <OriginalActivityLog />
+                  <ActivityLogbook />
                 </ProtectedRoute>
               } 
             />

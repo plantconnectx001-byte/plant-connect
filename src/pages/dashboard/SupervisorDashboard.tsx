@@ -17,6 +17,8 @@ import {
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { toast } from '@/hooks/use-toast';
+import { NotificationService } from '@/utils/notificationService';
+import { calculateTrend, formatTrendText } from '@/lib/trendCalculations';
 
 interface SubmissionData {
   id: string;
@@ -34,17 +36,52 @@ interface DashboardStats {
   approvedToday: number;
   issuesFound: number;
   teamMembers: number;
+  activeTechnicians: number;
+  totalAssignments: number;
+  completedAssignments: number;
+  trends: {
+    pendingReviews: { value: number; isUpward: boolean };
+    approvedToday: { value: number; isUpward: boolean };
+    issuesFound: { value: number; isUpward: boolean };
+    teamMembers: { value: number; isUpward: boolean };
+    activeTechnicians: { value: number; isUpward: boolean };
+    totalAssignments: { value: number; isUpward: boolean };
+    completedAssignments: { value: number; isUpward: boolean };
+  };
+}
+
+interface TeamMember {
+  user_id: string;
+  name: string;
+  role: string;
+  status: string;
+  plant?: { name: string };
+  zone?: { name: string };
+  area?: { name: string };
 }
 
 export const SupervisorDashboard = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
   const [submissions, setSubmissions] = useState<SubmissionData[]>([]);
+  const [teamMembers, setTeamMembers] = useState<TeamMember[]>([]);
   const [stats, setStats] = useState<DashboardStats>({
     pendingReviews: 0,
     approvedToday: 0,
     issuesFound: 0,
-    teamMembers: 0
+    teamMembers: 0,
+    activeTechnicians: 0,
+    totalAssignments: 0,
+    completedAssignments: 0,
+    trends: {
+      pendingReviews: { value: 0, isUpward: false },
+      approvedToday: { value: 0, isUpward: false },
+      issuesFound: { value: 0, isUpward: false },
+      teamMembers: { value: 0, isUpward: false },
+      activeTechnicians: { value: 0, isUpward: false },
+      totalAssignments: { value: 0, isUpward: false },
+      completedAssignments: { value: 0, isUpward: false }
+    }
   });
   const [loading, setLoading] = useState(true);
 
@@ -136,8 +173,33 @@ export const SupervisorDashboard = () => {
 
       const { data: issuesData } = await issuesQuery;
 
+      // Fetch team members with their details
+      const { data: teamMembersData } = await supabase
+        .from('profiles')
+        .select(`
+          user_id,
+          name,
+          role,
+          status,
+          plant:plants(name),
+          zone:zones(name),
+          area:areas(name)
+        `)
+        .eq('role', 'technician')
+        .eq('zone_id', user.zone_id)
+        .eq('status', 'active');
+
+      // Fetch assignments data
+      const { data: assignmentsData } = await supabase
+        .from('checklist_assignments' as any)
+        .select('id, status')
+        .in('user_id', technicianIds);
+
       // Team members count (technicians in supervisor's zone)
-      const teamMembers = teamTechnicians?.length || 0;
+      const teamMembersCount = teamTechnicians?.length || 0;
+      const activeTechnicians = teamMembersData?.filter(m => m.status === 'active').length || 0;
+      const totalAssignments = assignmentsData?.length || 0;
+      const completedAssignments = assignmentsData?.filter(a => a.status === 'completed').length || 0;
 
       // Calculate stats
       const today = new Date().toISOString().split('T')[0];
@@ -147,11 +209,69 @@ export const SupervisorDashboard = () => {
       ).length || 0;
       const issuesFound = issuesData?.length || 0;
 
+      // Calculate trends by comparing with previous week
+      const oneWeekAgo = new Date();
+      oneWeekAgo.setDate(oneWeekAgo.getDate() - 7);
+      const oneWeekAgoStr = oneWeekAgo.toISOString().split('T')[0];
+
+      // Get previous week data for comparison
+      const { data: prevWeekSubmissions } = await supabase
+        .from('submissions')
+        .select('status, submitted_at')
+        .in('technician_id', technicianIds)
+        .gte('submitted_at', oneWeekAgoStr)
+        .lt('submitted_at', new Date().toISOString().split('T')[0]);
+
+      const { data: prevWeekIssues } = await supabase
+        .from('issues')
+        .select('id')
+        .in('reported_by', technicianIds)
+        .gte('created_at', oneWeekAgoStr)
+        .lt('created_at', new Date().toISOString().split('T')[0]);
+
+      const { data: prevWeekAssignments } = await supabase
+        .from('checklist_assignments' as any)
+        .select('status')
+        .in('user_id', technicianIds)
+        .gte('assigned_at', oneWeekAgoStr)
+        .lt('assigned_at', new Date().toISOString().split('T')[0]);
+
+      // Calculate previous week stats
+      const prevPendingReviews = (prevWeekSubmissions || []).filter(s => s.status === 'pending').length;
+      const prevApprovedToday = (prevWeekSubmissions || []).filter(s => 
+        s.status === 'approved' && s.submitted_at.startsWith(today)
+      ).length;
+      const prevIssuesFound = prevWeekIssues?.length || 0;
+      const prevTotalAssignments = prevWeekAssignments?.length || 0;
+      const prevCompletedAssignments = (prevWeekAssignments || []).filter(a => a.status === 'completed').length;
+
+      // Calculate trends
+      const pendingReviewsTrend = calculateTrend(pendingReviews, prevPendingReviews);
+      const approvedTodayTrend = calculateTrend(approvedToday, prevApprovedToday);
+      const issuesFoundTrend = calculateTrend(issuesFound, prevIssuesFound);
+      const teamMembersTrend = calculateTrend(teamMembersCount, teamMembersCount); // No change expected
+      const activeTechniciansTrend = calculateTrend(activeTechnicians, activeTechnicians); // No change expected
+      const totalAssignmentsTrend = calculateTrend(totalAssignments, prevTotalAssignments);
+      const completedAssignmentsTrend = calculateTrend(completedAssignments, prevCompletedAssignments);
+
+      setTeamMembers(teamMembersData || []);
       setStats({
         pendingReviews,
         approvedToday,
         issuesFound,
-        teamMembers
+        teamMembers: teamMembersCount,
+        activeTechnicians,
+        totalAssignments,
+        completedAssignments,
+        trends: {
+          pendingReviews: { value: pendingReviewsTrend.percentage, isUpward: pendingReviewsTrend.trend === 'up' },
+          approvedToday: { value: approvedTodayTrend.percentage, isUpward: approvedTodayTrend.trend === 'up' },
+          issuesFound: { value: issuesFoundTrend.percentage, isUpward: issuesFoundTrend.trend === 'up' },
+          teamMembers: { value: teamMembersTrend.percentage, isUpward: teamMembersTrend.trend === 'up' },
+          activeTechnicians: { value: activeTechniciansTrend.percentage, isUpward: activeTechniciansTrend.trend === 'up' },
+          totalAssignments: { value: totalAssignmentsTrend.percentage, isUpward: totalAssignmentsTrend.trend === 'up' },
+          completedAssignments: { value: completedAssignmentsTrend.percentage, isUpward: completedAssignmentsTrend.trend === 'up' }
+        }
       });
 
       // Format submissions data
@@ -176,12 +296,27 @@ export const SupervisorDashboard = () => {
 
   const handleApproveSubmission = async (submissionId: string) => {
     try {
+      // Get submission details first
+      const { data: submission } = await supabase
+        .from('submissions')
+        .select('technician_id, checklists(name)')
+        .eq('id', submissionId)
+        .single();
+
       const { error } = await supabase
         .from('submissions')
         .update({ status: 'approved' })
         .eq('id', submissionId);
 
       if (error) throw error;
+
+      // Send notification to technician
+      if (submission?.technician_id && submission?.checklists?.name) {
+        await NotificationService.notifySubmissionApproved(
+          submission.technician_id,
+          submission.checklists.name
+        );
+      }
 
       toast({
         title: 'Submission approved',
@@ -201,12 +336,41 @@ export const SupervisorDashboard = () => {
 
   const handleRejectSubmission = async (submissionId: string) => {
     try {
+      // Get submission details first
+      const { data: submission } = await supabase
+        .from('submissions')
+        .select('technician_id, checklists(name), assignment_id')
+        .eq('id', submissionId)
+        .single();
+
       const { error } = await supabase
         .from('submissions')
         .update({ status: 'rejected' })
         .eq('id', submissionId);
 
       if (error) throw error;
+
+      // Update assignment status back to pending so it reappears in technician dashboard
+      if (submission?.assignment_id) {
+        const { error: assignmentError } = await supabase
+          .from('checklist_assignments')
+          .update({ 
+            status: 'pending'
+          })
+          .eq('id', submission.assignment_id);
+
+        if (assignmentError) {
+          console.error('Error updating assignment:', assignmentError);
+        }
+      }
+
+      // Send notification to technician
+      if (submission?.technician_id && submission?.checklists?.name) {
+        await NotificationService.notifySubmissionRejected(
+          submission.technician_id,
+          submission.checklists.name
+        );
+      }
 
       toast({
         title: 'Submission rejected',
@@ -262,6 +426,7 @@ export const SupervisorDashboard = () => {
           description="Awaiting approval"
           icon={ClipboardList}
           variant="warning"
+          trend={stats.trends.pendingReviews}
         />
         <KPICard
           title="Approved Today"
@@ -269,6 +434,7 @@ export const SupervisorDashboard = () => {
           description="Submissions processed"
           icon={CheckCircle}
           variant="success"
+          trend={stats.trends.approvedToday}
         />
         <KPICard
           title="Issues Found"
@@ -276,12 +442,48 @@ export const SupervisorDashboard = () => {
           description="Requiring attention"
           icon={AlertTriangle}
           variant="destructive"
+          trend={stats.trends.issuesFound}
         />
         <KPICard
           title="Team Members"
           value={stats.teamMembers}
           description="Active technicians"
           icon={Users}
+          trend={stats.trends.teamMembers}
+        />
+      </div>
+
+      {/* Team Management Section */}
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+        <KPICard
+          title="Active Technicians"
+          value={stats.activeTechnicians}
+          description="Currently active"
+          icon={Users}
+          variant="success"
+          trend={stats.trends.activeTechnicians}
+        />
+        <KPICard
+          title="Total Assignments"
+          value={stats.totalAssignments}
+          description="All assignments"
+          icon={ClipboardList}
+          trend={stats.trends.totalAssignments}
+        />
+        <KPICard
+          title="Completed"
+          value={stats.completedAssignments}
+          description="Completed assignments"
+          icon={CheckCircle}
+          variant="success"
+          trend={stats.trends.completedAssignments}
+        />
+        <KPICard
+          title="Completion Rate"
+          value={stats.totalAssignments > 0 ? `${Math.round((stats.completedAssignments / stats.totalAssignments) * 100)}%` : '0%'}
+          description="Assignment completion"
+          icon={CheckCheck}
+          variant={stats.totalAssignments > 0 && (stats.completedAssignments / stats.totalAssignments) >= 0.8 ? 'success' : 'warning'}
         />
       </div>
 
@@ -303,10 +505,57 @@ export const SupervisorDashboard = () => {
               <AlertTriangle className="h-4 w-4 mr-2" />
               Manage Issues
             </Button>
-            <Button variant="outline" onClick={() => navigate('/reports')}>
-              Generate Report
+            <Button variant="outline" onClick={() => navigate('/checklist-assignments')}>
+              <ClipboardList className="h-4 w-4 mr-2" />
+              Assign Checklists
             </Button>
           </div>
+        </CardContent>
+      </Card>
+
+      {/* Team Members */}
+      <Card>
+        <CardHeader>
+          <CardTitle>Team Members</CardTitle>
+          <CardDescription>
+            Technicians in your zone
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          {loading ? (
+            <div className="flex items-center justify-center p-8">
+              <Loader2 className="h-8 w-8 animate-spin text-primary" />
+            </div>
+          ) : teamMembers.length === 0 ? (
+            <div className="text-center p-8 text-muted-foreground">
+              <Users className="mx-auto h-12 w-12 mb-4 opacity-50" />
+              <p>No team members found</p>
+            </div>
+          ) : (
+            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+              {teamMembers.map((member) => (
+                <div key={member.user_id} className="flex items-center space-x-4 p-4 border rounded-lg">
+                  <div className="flex-shrink-0">
+                    <div className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center">
+                      <Users className="h-5 w-5 text-primary" />
+                    </div>
+                  </div>
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-medium text-foreground truncate">
+                      {member.name}
+                    </p>
+                    <p className="text-sm text-muted-foreground">
+                      {member.plant?.name} - {member.zone?.name}
+                      {member.area?.name && ` - ${member.area.name}`}
+                    </p>
+                    <Badge variant={member.status === 'active' ? 'default' : 'secondary'} className="mt-1">
+                      {member.status}
+                    </Badge>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
         </CardContent>
       </Card>
 

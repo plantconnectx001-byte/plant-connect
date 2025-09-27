@@ -19,6 +19,7 @@ import {
   Send
 } from 'lucide-react';
 import { toast } from '@/hooks/use-toast';
+import { NotificationService } from '@/utils/notificationService';
 
 interface ChecklistSubmission {
   id: string;
@@ -123,6 +124,25 @@ export default function ChecklistSubmissions() {
       if (error) {
         console.error('Error updating submission:', error);
         throw error;
+      }
+
+      // Send notification to supervisor if completed
+      if (submissionForm.completed && user?.id) {
+        // Get supervisor for this technician's zone
+        const { data: supervisor } = await supabase
+          .from('profiles')
+          .select('user_id')
+          .eq('role', 'supervisor')
+          .eq('zone_id', user.zone_id)
+          .single();
+
+        if (supervisor?.user_id) {
+          await NotificationService.notifySubmissionSubmitted(
+            user.id,
+            supervisor.user_id,
+            selectedSubmission.checklist_name
+          );
+        }
       }
 
       toast({

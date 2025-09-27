@@ -19,6 +19,7 @@ import {
 import { useNavigate } from 'react-router-dom';
 import { ChartContainer, ChartTooltip, ChartTooltipContent, ChartLegend, ChartLegendContent } from '@/components/ui/chart';
 import { Line, LineChart, XAxis, YAxis, CartesianGrid, PieChart, Pie, Cell } from 'recharts';
+import { calculateTrend } from '@/lib/trendCalculations';
 
 interface DashboardStats {
   totalUsers: number;
@@ -26,6 +27,13 @@ interface DashboardStats {
   totalChecklists: number;
   pendingSubmissions: number;
   totalIssues: number;
+  trends: {
+    totalUsers: { value: number; isUpward: boolean };
+    activeUsers: { value: number; isUpward: boolean };
+    totalChecklists: { value: number; isUpward: boolean };
+    pendingSubmissions: { value: number; isUpward: boolean };
+    totalIssues: { value: number; isUpward: boolean };
+  };
 }
 
 interface RecentActivity {
@@ -55,7 +63,14 @@ export const AdminDashboard = () => {
     activeUsers: 0,
     totalChecklists: 0,
     pendingSubmissions: 0,
-    totalIssues: 0
+    totalIssues: 0,
+    trends: {
+      totalUsers: { value: 0, isUpward: false },
+      activeUsers: { value: 0, isUpward: false },
+      totalChecklists: { value: 0, isUpward: false },
+      pendingSubmissions: { value: 0, isUpward: false },
+      totalIssues: { value: 0, isUpward: false }
+    }
   });
   const [recentActivity, setRecentActivity] = useState<RecentActivity[]>([]);
   const [userBreakdown, setUserBreakdown] = useState<UserBreakdown[]>([]);
@@ -284,12 +299,63 @@ export const AdminDashboard = () => {
         console.log('No data found. Consider using "Seed Sample Data" button to populate the dashboard.');
       }
 
+      // Calculate trends by comparing with previous week
+      const oneWeekAgo = new Date();
+      oneWeekAgo.setDate(oneWeekAgo.getDate() - 7);
+      const oneWeekAgoStr = oneWeekAgo.toISOString().split('T')[0];
+
+      // Get previous week data for comparison
+      const { data: prevWeekUsers } = await supabase
+        .from('profiles')
+        .select('user_id, role, status')
+        .gte('created_at', oneWeekAgoStr)
+        .lt('created_at', new Date().toISOString().split('T')[0]);
+
+      const { data: prevWeekChecklists } = await supabase
+        .from('checklists')
+        .select('id')
+        .gte('created_at', oneWeekAgoStr)
+        .lt('created_at', new Date().toISOString().split('T')[0]);
+
+      const { data: prevWeekSubmissions } = await supabase
+        .from('submissions')
+        .select('id, status')
+        .gte('created_at', oneWeekAgoStr)
+        .lt('created_at', new Date().toISOString().split('T')[0]);
+
+      const { data: prevWeekIssues } = await supabase
+        .from('issues')
+        .select('id')
+        .gte('created_at', oneWeekAgoStr)
+        .lt('created_at', new Date().toISOString().split('T')[0]);
+
+      // Calculate previous week stats
+      const prevTotalUsers = prevWeekUsers?.length || 0;
+      const prevActiveUsers = prevWeekUsers?.filter(u => u.status === 'active').length || 0;
+      const prevTotalChecklists = prevWeekChecklists?.length || 0;
+      const prevPendingSubmissions = prevWeekSubmissions?.filter(s => s.status === 'pending').length || 0;
+      const prevTotalIssues = prevWeekIssues?.length || 0;
+
+      // Calculate trends
+      const totalUsersTrend = calculateTrend(totalUsers, prevTotalUsers);
+      const activeUsersTrend = calculateTrend(activeUsers, prevActiveUsers);
+      const totalChecklistsTrend = calculateTrend(totalChecklists, prevTotalChecklists);
+      const pendingSubmissionsTrend = calculateTrend(pendingSubmissions, prevPendingSubmissions);
+      const totalIssuesTrend = calculateTrend(totalIssues, prevTotalIssues);
+
       setStats({
         totalUsers,
         activeUsers,
         totalChecklists,
         pendingSubmissions,
-        totalIssues
+        totalIssues,
+        trends: {
+          totalUsers: { value: totalUsersTrend.percentage, isUpward: totalUsersTrend.trend === 'up' },
+          activeUsers: { value: activeUsersTrend.percentage, isUpward: activeUsersTrend.trend === 'up' },
+          totalChecklists: { value: totalChecklistsTrend.percentage, isUpward: totalChecklistsTrend.trend === 'up' },
+          pendingSubmissions: { value: pendingSubmissionsTrend.percentage, isUpward: pendingSubmissionsTrend.trend === 'up' },
+          totalIssues: { value: totalIssuesTrend.percentage, isUpward: totalIssuesTrend.trend === 'up' }
+        }
       });
       setRecentActivity(formattedActivity);
       setUserBreakdown(userBreakdownData);
@@ -334,31 +400,33 @@ export const AdminDashboard = () => {
         <KPICard
           title="Active Users"
           value={stats.activeUsers}
-          description={<span><span className="text-success">↑ 40%</span> vs last week</span> as any}
+          description="Currently active users"
           icon={Users}
-          trend={{ value: 40, isUpward: true }}
+          trend={stats.trends.activeUsers}
           variant="success"
         />
         <KPICard
           title="Total Checklists"
           value={stats.totalChecklists}
-          description={<span><span className="text-success">↑ 12%</span> vs last week</span> as any}
+          description="Total checklists in system"
           icon={ClipboardList}
-          trend={{ value: 12, isUpward: true }}
+          trend={stats.trends.totalChecklists}
           variant="success"
         />
         <KPICard
           title="Pending Submissions"
           value={stats.pendingSubmissions}
-          description={<span className="text-muted-foreground">Awaiting approval</span> as any}
+          description="Awaiting approval"
           icon={ClipboardList}
+          trend={stats.trends.pendingSubmissions}
           variant="warning"
         />
         <KPICard
           title="Issues Reported"
           value={stats.totalIssues}
-          description={<span className="text-muted-foreground">Total issues in system</span> as any}
+          description="Total issues in system"
           icon={AlertTriangle}
+          trend={stats.trends.totalIssues}
           variant="destructive"
         />
       </div>

@@ -63,13 +63,9 @@ export const ChecklistEditor = () => {
   const [details, setDetails] = useState({
     name: '',
     type: 'safety',
-    frequency: 'weekly',
-    schedule: 'Mon 8am',
     plant_id: '',
     zone_id: '',
     area_id: '',
-    scheduled_date: null as Date | null,
-    scheduled_time: '',
   });
 
   const [general, setGeneral] = useState<GeneralCheckpoint[]>([]);
@@ -168,13 +164,9 @@ export const ChecklistEditor = () => {
       setDetails({
         name: data.name || '',
         type: data.type || 'safety',
-        frequency: data.frequency || 'weekly',
-        schedule: (data as any).schedule || 'Mon 8am',
         plant_id: data.plant_id || '',
         zone_id: data.zone_id || '',
         area_id: (data as any).area_id || '',
-        scheduled_date: data.scheduled_date ? new Date(data.scheduled_date) : null,
-        scheduled_time: data.scheduled_time || '',
       });
       setGeneral((data.general_questions as any[]) || []);
       setEquipment((data.equipment_questions as any[]) || []);
@@ -286,13 +278,9 @@ export const ChecklistEditor = () => {
       const payload = {
         name: details.name,
         type: details.type,
-        frequency: details.frequency,
-        schedule: scheduleString,
         plant_id: details.plant_id,
         zone_id: (details.zone_id === 'ALL_ZONES' || !details.zone_id) ? null : details.zone_id,
-        area_id: details.area_id || null,
-        scheduled_date: details.scheduled_date ? details.scheduled_date.toISOString().split('T')[0] : null,
-        scheduled_time: details.scheduled_time || null,
+        area_id: (details.area_id === 'ALL_AREAS' || !details.area_id) ? null : details.area_id,
         status: 'active',
         general_questions: general as any,
         equipment_questions: equipmentQuestions as any,
@@ -306,7 +294,7 @@ export const ChecklistEditor = () => {
           id,
           details.name,
           user.id,
-          { name: details.name, type: details.type, frequency: details.frequency }
+          { name: details.name, type: details.type }
         );
       } else {
         const { data, error } = await supabase.from('checklists').insert([{ ...payload, created_by: user.id }]).select();
@@ -359,45 +347,6 @@ export const ChecklistEditor = () => {
   />
 </div>
 
-          <div className="space-y-2">
-            <Label>Frequency</Label>
-            <Select value={details.frequency} onValueChange={(v) => setDetails({ ...details, frequency: v })}>
-              <SelectTrigger className="rounded-xl"><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="daily">Daily</SelectItem>
-                <SelectItem value="weekly">Weekly</SelectItem>
-                <SelectItem value="monthly">Monthly</SelectItem>
-                <SelectItem value="once">Only Once</SelectItem>
-              </SelectContent>
-            </Select>
-          </div>
-          <div className="space-y-2">
-            <Label>Checklist Date & Time</Label>
-            <div className="flex gap-2">
-              <Popover>
-                <PopoverTrigger asChild>
-                  <Button variant="outline" className="flex-1 justify-start text-left font-normal">
-                    <Calendar className="mr-2 h-4 w-4" />
-                    {details.scheduled_date ? format(details.scheduled_date, "PPP") : "Pick date"}
-                  </Button>
-                </PopoverTrigger>
-                <PopoverContent className="w-auto p-0">
-                  <CalendarComponent
-                    mode="single"
-                    selected={details.scheduled_date || undefined}
-                    onSelect={(date) => setDetails({ ...details, scheduled_date: date || null })}
-                    initialFocus
-                  />
-                </PopoverContent>
-              </Popover>
-              <Input 
-                type="time" 
-                value={details.scheduled_time} 
-                onChange={(e) => setDetails({ ...details, scheduled_time: e.target.value })}
-                className="w-32"
-              />
-            </div>
-          </div>
         </CardContent>
       </Card>
 
@@ -502,34 +451,42 @@ export const ChecklistEditor = () => {
           </div>
           
           {/* Custom Equipment Section */}
-          <div className="border-t pt-4">
-            <Label className="text-sm font-medium mb-2 block">Add Custom Equipment</Label>
-            <div className="grid gap-2 grid-cols-1 sm:grid-cols-4">
-              <Input 
-                placeholder="Equipment name" 
-                value={customEquipment} 
-                onChange={(e) => setCustomEquipment(e.target.value)}
-                className="sm:col-span-2"
-              />
-              <Input 
-                placeholder="Parameter" 
-                value={customParameter} 
-                onChange={(e) => setCustomParameter(e.target.value)}
-                className="sm:col-span-1"
-              />
-              <div className="flex gap-2">
+          {useSharedChecklist && (
+            <div className="border-t pt-4">
+              <Label className="text-sm font-medium mb-2 block">Add Custom Checkpoint for Selected Equipment</Label>
+              <div className="grid gap-2 grid-cols-1 sm:grid-cols-4">
+                <Select value={customEquipment} onValueChange={setCustomEquipment}>
+                  <SelectTrigger className="sm:col-span-2">
+                    <SelectValue placeholder="Select equipment" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {selectedEquipment.map((eq) => (
+                      <SelectItem key={eq} value={eq}>
+                        {eq}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
                 <Input 
-                  placeholder="Unit" 
-                  value={customUnit} 
-                  onChange={(e) => setCustomUnit(e.target.value)}
-                  className="flex-1"
+                  placeholder="Parameter" 
+                  value={customParameter} 
+                  onChange={(e) => setCustomParameter(e.target.value)}
+                  className="sm:col-span-1"
                 />
-                <Button onClick={addCustomEquipmentCheckpoint} disabled={!customEquipment.trim()} className="rounded-xl">
-                  <Plus className="h-4 w-4 mr-2" /> Add
-                </Button>
+                <div className="flex gap-2">
+                  <Input 
+                    placeholder="Unit" 
+                    value={customUnit} 
+                    onChange={(e) => setCustomUnit(e.target.value)}
+                    className="flex-1"
+                  />
+                  <Button onClick={addCustomEquipmentCheckpoint} disabled={!customEquipment.trim() || !customParameter.trim()} className="rounded-xl">
+                    <Plus className="h-4 w-4 mr-2" /> Add
+                  </Button>
+                </div>
               </div>
             </div>
-          </div>
+          )}
           
           <div className="flex items-center gap-3">
             <Switch id="shared" checked={useSharedChecklist} onCheckedChange={setUseSharedChecklist} />

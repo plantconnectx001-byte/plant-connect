@@ -233,18 +233,7 @@ export const ChecklistLibrary = () => {
               <SelectTrigger className="rounded-xl min-w-[140px]"><SelectValue placeholder="Zone" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Zones</SelectItem>
-                <SelectItem value="ALL_ZONES">Applies to All Zones</SelectItem>
                 {zonesForPlant.map(z => (<SelectItem key={z.id} value={z.id}>{z.name}</SelectItem>))}
-              </SelectContent>
-            </Select>
-            <Select value={typeFilter} onValueChange={setTypeFilter}>
-              <SelectTrigger className="rounded-xl min-w-[160px]"><SelectValue placeholder="Type" /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Types</SelectItem>
-                <SelectItem value="safety">Safety</SelectItem>
-                <SelectItem value="maintenance">Maintenance</SelectItem>
-                <SelectItem value="environmental">Environmental</SelectItem>
-                <SelectItem value="quality">Quality</SelectItem>
               </SelectContent>
             </Select>
             <div className="ml-auto relative">
@@ -273,10 +262,6 @@ export const ChecklistLibrary = () => {
                   <span className="text-muted-foreground">Questions</span>
                   <Badge variant="secondary">{c.general_questions.length} General</Badge>
                   <Badge variant="secondary">{c.equipment_questions.length} per Equipment</Badge>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-muted-foreground">Due</span>
-                  <Badge variant="outline" className="gap-1"><Calendar className="h-3 w-3" />{c.frequency}</Badge>
                 </div>
               </div>
 

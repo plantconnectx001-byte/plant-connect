@@ -5,15 +5,12 @@ import { Button } from '@/components/ui/button';
 import { Avatar, AvatarFallback } from '@/components/ui/avatar';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { Badge } from '@/components/ui/badge';
-import { Bell, Settings, LogOut, Wifi, WifiOff } from 'lucide-react';
+import { Settings, LogOut, Wifi, WifiOff } from 'lucide-react';
+import { NotificationBell } from '@/components/notifications/NotificationBell';
 
 export const AppHeader = () => {
   const { user, logout } = useAuth();
   const [isOnline, setIsOnline] = useState(navigator.onLine);
-  const [notifications] = useState([
-    { id: 1, title: 'Checklist Approved', message: 'Daily inspection checklist has been approved', unread: true },
-    { id: 2, title: 'New Issue Reported', message: 'Equipment #45 requires attention', unread: true },
-  ]);
 
   // Simulate online/offline status
   React.useEffect(() => {
@@ -28,8 +25,6 @@ export const AppHeader = () => {
       window.removeEventListener('offline', handleOffline);
     };
   }, []);
-
-  const unreadCount = notifications.filter(n => n.unread).length;
 
   return (
     <header className="border-b border-border bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
@@ -46,28 +41,7 @@ export const AppHeader = () => {
 
         <div className="flex items-center gap-4">
           {/* Notifications */}
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button variant="ghost" size="sm" className="relative">
-                <Bell className="h-4 w-4" />
-                {unreadCount > 0 && (
-                  <Badge className="absolute -top-1 -right-1 h-5 w-5 flex items-center justify-center p-0 text-xs">
-                    {unreadCount}
-                  </Badge>
-                )}
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="w-80">
-              <div className="p-2 font-semibold">Notifications</div>
-              <DropdownMenuSeparator />
-              {notifications.map((notification) => (
-                <DropdownMenuItem key={notification.id} className="flex flex-col items-start p-3">
-                  <div className="font-medium">{notification.title}</div>
-                  <div className="text-sm text-muted-foreground">{notification.message}</div>
-                </DropdownMenuItem>
-              ))}
-            </DropdownMenuContent>
-          </DropdownMenu>
+          <NotificationBell />
 
           {/* User Menu */}
           <DropdownMenu>
