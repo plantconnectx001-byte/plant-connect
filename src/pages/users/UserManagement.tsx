@@ -762,16 +762,16 @@ export const UserManagement = () => {
   const uniquePlants = Array.from(new Set(users.map(u => getDisplayName(u.plant))));
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
+    <div className="space-y-4 sm:space-y-6 p-4 sm:p-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-foreground">Users</h1>
-          <p className="text-muted-foreground">Create, deactivate, and assign roles/locations to users</p>
+          <h1 className="text-2xl sm:text-3xl font-bold text-foreground">Users</h1>
+          <p className="text-muted-foreground text-sm sm:text-base">Create, deactivate, and assign roles/locations to users</p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-col sm:flex-row gap-2">
           <Dialog open={isAddUserOpen} onOpenChange={setIsAddUserOpen}>
             <DialogTrigger asChild>
-              <Button className="rounded-xl">
+              <Button className="rounded-xl w-full sm:w-auto">
                 <UserPlus className="mr-2 h-4 w-4" />
                 Create User
               </Button>
@@ -1199,9 +1199,9 @@ export const UserManagement = () => {
       {/* Filters Bar */}
       <Card className="rounded-2xl">
         <CardContent className="pt-6">
-          <div className="flex  items-center gap-3">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
             <Select value={statusFilter} onValueChange={(v: any) => setStatusFilter(v)}>
-              <SelectTrigger className="min-w-[140px] rounded-xl">
+              <SelectTrigger className="w-full sm:min-w-[140px] rounded-xl">
                 <SelectValue placeholder="Status" />
               </SelectTrigger>
               <SelectContent>
@@ -1212,7 +1212,7 @@ export const UserManagement = () => {
             </Select>
 
             <Select value={plantFilter} onValueChange={setPlantFilter}>
-              <SelectTrigger className="min-w-[180px] rounded-xl">
+              <SelectTrigger className="w-full sm:min-w-[180px] rounded-xl">
                 <SelectValue placeholder="Plant" />
               </SelectTrigger>
               <SelectContent>
@@ -1224,7 +1224,7 @@ export const UserManagement = () => {
             </Select>
 
             <Select value={roleFilter} onValueChange={(v: any) => setRoleFilter(v)}>
-              <SelectTrigger className="min-w-[140px] rounded-xl">
+              <SelectTrigger className="w-full sm:min-w-[140px] rounded-xl">
                 <SelectValue placeholder="Role" />
               </SelectTrigger>
               <SelectContent>
@@ -1319,7 +1319,7 @@ export const UserManagement = () => {
                       <div className="flex flex-col gap-1">
                         <Button 
                           size="sm" 
-                          variant="outline"
+                          variant="outline-info"
                           onClick={() => openUserEdit(userProfile)}
                           className="text-xs h-7"
                         >
@@ -1329,7 +1329,7 @@ export const UserManagement = () => {
                         {userProfile.role !== 'admin' && userProfile.user_id !== user?.id && (
                           <Button 
                             size="sm" 
-                            variant="outline"
+                            variant={userProfile.status === 'active' ? 'outline-warning' : 'outline-success'}
                             onClick={() => updateUserStatus(
                               userProfile.user_id, 
                               userProfile.status === 'active' ? 'inactive' : 'active'

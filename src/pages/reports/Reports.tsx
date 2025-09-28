@@ -58,17 +58,31 @@ export const Reports = () => {
       startDate.setDate(startDate.getDate() - days);
       const startDateStr = startDate.toISOString().split('T')[0];
 
-      // Fetch submissions data
-      const { data: submissions } = await supabase
+      // Build queries based on user role
+      let submissionsQuery = supabase
         .from('submissions')
-        .select('status, submitted_at')
+        .select(`
+          status, 
+          submitted_at, 
+          completed_at,
+          checklists(plants(name))
+        `)
         .gte('submitted_at', `${startDateStr}T00:00:00`);
 
-      // Fetch issues data
-      const { data: issues } = await supabase
+      let issuesQuery = supabase
         .from('issues')
-        .select('status, created_at')
+        .select('status, created_at, plant, zone, category, priority')
         .gte('created_at', `${startDateStr}T00:00:00`);
+
+      // Filter by plant for managers
+      if (user?.role === 'manager' && user?.plant) {
+        submissionsQuery = submissionsQuery.eq('checklists.plants.name', user.plant);
+        issuesQuery = issuesQuery.eq('plant', user.plant);
+      }
+
+      // Fetch data
+      const { data: submissions } = await submissionsQuery;
+      const { data: issues } = await issuesQuery;
 
       // Calculate statistics
       const totalSubmissions = submissions?.length || 0;
@@ -156,18 +170,24 @@ export const Reports = () => {
   if (!user) return null;
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
+    <div className="space-y-4 sm:space-y-6 p-4 sm:p-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-foreground">Reports & Analytics</h1>
-          <p className="text-muted-foreground">Generate and view operational reports</p>
+          <h1 className="text-2xl sm:text-3xl font-bold text-foreground">
+            Reports & Analytics
+            {user?.role === 'manager' && user?.plant && ` - ${user.plant}`}
+          </h1>
+          <p className="text-muted-foreground text-sm sm:text-base">
+            Generate and view operational reports
+            {user?.role === 'manager' && user?.plant && ` for ${user.plant}`}
+          </p>
         </div>
-        <div className="flex gap-2">
-          <Button variant="outline" onClick={exportData}>
+        <div className="flex flex-col sm:flex-row gap-2">
+          <Button variant="outline" onClick={exportData} className="w-full sm:w-auto">
             <Download className="mr-2 h-4 w-4" />
             Export CSV
           </Button>
-          <Button onClick={generateReport}>
+          <Button onClick={generateReport} className="w-full sm:w-auto">
             <FileText className="mr-2 h-4 w-4" />
             Generate Report
           </Button>
@@ -180,11 +200,11 @@ export const Reports = () => {
           <CardTitle>Report Configuration</CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="flex gap-4">
-            <div>
+          <div className="flex flex-col sm:flex-row gap-4">
+            <div className="flex-1">
               <Label htmlFor="date-range">Date Range</Label>
               <Select value={dateRange} onValueChange={setDateRange}>
-                <SelectTrigger className="w-32">
+                <SelectTrigger className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -194,10 +214,10 @@ export const Reports = () => {
                 </SelectContent>
               </Select>
             </div>
-            <div>
+            <div className="flex-1">
               <Label htmlFor="report-type">Report Type</Label>
               <Select value={reportType} onValueChange={setReportType}>
-                <SelectTrigger className="w-40">
+                <SelectTrigger className="w-full">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>

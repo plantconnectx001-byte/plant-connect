@@ -7,6 +7,7 @@ import { Badge } from '@/components/ui/badge';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
+import { KPICard } from '@/components/dashboard/KPICard';
 import { 
   ClipboardList, 
   AlertTriangle, 
@@ -30,12 +31,10 @@ interface DashboardStats {
   pendingChecklists: number;
   completedToday: number;
   issuesFound: number;
-  complianceRate: number;
   trends: {
-    pendingChecklists: { text: string; color: string };
-    completedToday: { text: string; color: string };
-    issuesFound: { text: string; color: string };
-    complianceRate: { text: string; color: string };
+    pendingChecklists: { value: number; isUpward: boolean };
+    completedToday: { value: number; isUpward: boolean };
+    issuesFound: { value: number; isUpward: boolean };
   };
 }
 
@@ -44,7 +43,7 @@ interface ChecklistAssignment {
   assignment_id: string;
   checklist_id: string;
   user_id: string;
-  status: 'pending' | 'in_progress' | 'completed' | 'overdue';
+  status: 'pending' | 'in_progress' | 'completed' | 'overdue' | 'submitted';
   scheduled_date: string;
   scheduled_time?: string;
   due_date: string;
@@ -69,12 +68,10 @@ export const TechnicianDashboard = () => {
     pendingChecklists: 0,
     completedToday: 0,
     issuesFound: 0,
-    complianceRate: 0,
     trends: {
-      pendingChecklists: { text: '→ 0% vs last week', color: 'text-gray-600' },
-      completedToday: { text: '→ 0% vs last week', color: 'text-gray-600' },
-      issuesFound: { text: '→ 0% vs last week', color: 'text-gray-600' },
-      complianceRate: { text: '→ 0% vs last week', color: 'text-gray-600' }
+      pendingChecklists: { value: 0, isUpward: false },
+      completedToday: { value: 0, isUpward: false },
+      issuesFound: { value: 0, isUpward: false }
     }
   });
   const [assignments, setAssignments] = useState<ChecklistAssignment[]>([]);
@@ -117,29 +114,72 @@ export const TechnicianDashboard = () => {
 
       if (error) throw error;
 
-      // Process all assignments uniformly
-      const processedAssignments = (assignmentsData || []).map((assignment: any) => ({
-        id: assignment.id,
-        assignment_id: assignment.id,
-        checklist_id: assignment.checklist_id,
-        user_id: assignment.user_id,
-        status: assignment.status,
-        scheduled_date: assignment.due_date?.split('T')[0] || new Date().toISOString().split('T')[0],
-        scheduled_time: assignment.due_date?.split('T')[1] || '17:00:00',
-        due_date: assignment.due_date || new Date().toISOString(),
-        assigned_at: assignment.assigned_at,
-        completed_at: assignment.completed_at,
-        checklist_name: assignment.checklists?.name || 'Unknown Checklist',
-        plant_name: assignment.checklists?.plants?.name || 'Unknown Plant',
-        zone_name: assignment.checklists?.zones?.name || 'All Zones',
-        area_name: assignment.checklists?.areas?.name || 'All Areas',
-        shift: assignment.shift || 'all',
-        assignment_type: assignment.assignment_type || 'single',
-        frequency: assignment.frequency,
-        instructions: assignment.instructions,
-        assigned_by_name: 'Supervisor', // Default assigned by
-        has_issues: false // Will be updated below
-      }));
+      // Fetch submissions for these assignments to determine actual status
+      const assignmentIds = (assignmentsData || []).map((a: any) => a.id);
+      const { data: submissionsData } = await supabase
+        .from('submissions')
+        .select('checklist_id, status, submitted_at, responses')
+        .eq('technician_id', user?.id)
+        .in('checklist_id', (assignmentsData || []).map((a: any) => a.checklist_id));
+
+      // Create a map of assignment_id to submission status
+      // Use assignment_id stored in responses to match submissions to specific assignments
+      const submissionMap = new Map();
+      
+      (submissionsData || []).forEach((submission: any) => {
+        // Extract assignment_id from responses
+        const assignmentId = submission.responses?.assignment_id;
+        if (assignmentId) {
+          submissionMap.set(assignmentId, submission);
+        }
+      });
+
+      // Process all assignments with proper status determination
+      const processedAssignments = (assignmentsData || []).map((assignment: any) => {
+        const submission = submissionMap.get(assignment.id);
+        let actualStatus = assignment.status;
+        
+        // Determine actual status based on assignment and submission
+        if (submission) {
+          if (submission.status === 'pending' || submission.status === 'in_review') {
+            actualStatus = 'submitted';
+          } else if (submission.status === 'approved') {
+            actualStatus = 'completed';
+          } else if (submission.status === 'rejected') {
+            actualStatus = 'pending'; // Reset to pending if rejected
+          }
+        } else if (assignment.status === 'pending') {
+          // Check if overdue
+          const dueDate = new Date(assignment.due_date);
+          const now = new Date();
+          if (dueDate < now) {
+            actualStatus = 'overdue';
+          }
+        }
+
+        return {
+          id: assignment.id,
+          assignment_id: assignment.id,
+          checklist_id: assignment.checklist_id,
+          user_id: assignment.user_id,
+          status: actualStatus,
+          scheduled_date: assignment.due_date?.split('T')[0] || new Date().toISOString().split('T')[0],
+          scheduled_time: assignment.due_date?.split('T')[1] || '17:00:00',
+          due_date: assignment.due_date || new Date().toISOString(),
+          assigned_at: assignment.assigned_at,
+          completed_at: assignment.completed_at,
+          checklist_name: assignment.checklists?.name || 'Unknown Checklist',
+          plant_name: assignment.checklists?.plants?.name || 'Unknown Plant',
+          zone_name: assignment.checklists?.zones?.name || 'All Zones',
+          area_name: assignment.checklists?.areas?.name || 'All Areas',
+          shift: assignment.shift || 'all',
+          assignment_type: assignment.assignment_type || 'single',
+          frequency: assignment.frequency,
+          instructions: assignment.instructions,
+          assigned_by_name: 'Supervisor', // Default assigned by
+          has_issues: false // Will be updated below
+        };
+      });
 
       // Check for issues in completed assignments
       const completedAssignments = processedAssignments.filter(a => a.status === 'completed');
@@ -169,14 +209,25 @@ export const TechnicianDashboard = () => {
 
       setAssignments(processedAssignments);
 
-      // Calculate stats
-      const pendingCount = processedAssignments.filter(a => a.status === 'pending').length;
+      // Calculate stats based on what's actually shown in the table
+      const pendingCount = processedAssignments.filter(a => a.status === 'active').length;
+      const submittedCount = processedAssignments.filter(a => a.status === 'submitted').length;
+      
+      // Count completed today (both completed assignments and approved submissions)
       const completedToday = processedAssignments.filter(a => 
         a.status === 'completed' && 
         new Date(a.completed_at || '').toDateString() === new Date().toDateString()
       ).length;
       
-      // Fetch issues count from issues table
+      // Also count approved submissions from today
+      const approvedSubmissionsToday = (submissionsData || []).filter(s => 
+        s.status === 'approved' && 
+        new Date(s.submitted_at).toDateString() === new Date().toDateString()
+      ).length;
+      
+      const totalCompletedToday = completedToday + approvedSubmissionsToday;
+      
+      // Fetch issues count from issues table for today
       const { data: issuesData } = await supabase
         .from('issues')
         .select('id')
@@ -185,9 +236,11 @@ export const TechnicianDashboard = () => {
       
       const issuesCount = issuesData?.length || 0;
       
-      // Calculate compliance rate
+      // Calculate compliance rate (completed + submitted as they are both "done" from technician perspective)
       const totalAssignments = processedAssignments.length;
-      const completedAssignmentsCount = processedAssignments.filter(a => a.status === 'completed').length;
+      const completedAssignmentsCount = processedAssignments.filter(a => 
+        a.status === 'completed' || a.status === 'submitted'
+      ).length;
       const complianceRate = totalAssignments > 0 ? Math.round((completedAssignmentsCount / totalAssignments) * 100) : 0;
 
       // Calculate trends by comparing with previous week
@@ -211,32 +264,26 @@ export const TechnicianDashboard = () => {
         .lt('created_at', new Date().toISOString().split('T')[0]);
 
       // Calculate previous week stats
-      const prevPendingCount = (prevWeekAssignments || []).filter(a => a.status === 'pending').length;
-      const prevCompletedToday = (prevWeekAssignments || []).filter(a => 
+      const prevPendingCount = (prevWeekAssignments || []).filter((a: any) => a.status === 'pending').length;
+      const prevCompletedToday = (prevWeekAssignments || []).filter((a: any) => 
         a.status === 'completed' && 
         new Date(a.completed_at || '').toDateString() === new Date().toDateString()
       ).length;
       const prevIssuesCount = prevWeekIssues?.length || 0;
-      const prevTotalAssignments = (prevWeekAssignments || []).length;
-      const prevCompletedCount = (prevWeekAssignments || []).filter(a => a.status === 'completed').length;
-      const prevComplianceRate = prevTotalAssignments > 0 ? Math.round((prevCompletedCount / prevTotalAssignments) * 100) : 0;
 
       // Calculate trends
-      const pendingTrend = formatTrendText(calculateTrend(pendingCount, prevPendingCount, 'vs last week'), false);
-      const completedTrend = formatTrendText(calculateTrend(completedToday, prevCompletedToday, 'vs last week'), true);
-      const issuesTrend = formatTrendText(calculateTrend(issuesCount, prevIssuesCount, 'vs last week'), false);
-      const complianceTrend = formatTrendText(calculateTrend(complianceRate, prevComplianceRate, 'vs last week'), true);
+      const pendingTrend = calculateTrend(pendingCount, prevPendingCount);
+      const completedTrend = calculateTrend(totalCompletedToday, prevCompletedToday);
+      const issuesTrend = calculateTrend(issuesCount, prevIssuesCount);
 
       setStats({
-        pendingChecklists: pendingCount,
-        completedToday: completedToday,
+        pendingChecklists: pendingCount, // Only show truly pending assignments
+        completedToday: totalCompletedToday,
         issuesFound: issuesCount,
-        complianceRate: complianceRate,
         trends: {
-          pendingChecklists: pendingTrend,
-          completedToday: completedTrend,
-          issuesFound: issuesTrend,
-          complianceRate: complianceTrend
+          pendingChecklists: { value: pendingTrend.percentage, isUpward: pendingTrend.trend === 'up' },
+          completedToday: { value: completedTrend.percentage, isUpward: completedTrend.trend === 'up' },
+          issuesFound: { value: issuesTrend.percentage, isUpward: issuesTrend.trend === 'up' }
         }
       });
 
@@ -254,12 +301,10 @@ export const TechnicianDashboard = () => {
     console.log('Current assignments:', assignments.length);
     console.log('Assignment statuses:', assignments.map(a => ({ id: a.id, status: a.status, name: a.checklist_name })));
 
-    // Exclude completed assignments and submitted assignments from dashboard
-    // Completed assignments should only appear in submissions page
-    // Submitted assignments (in_progress) should also be hidden until approved/rejected
+    // Exclude only completed assignments from dashboard
+    // Keep pending, submitted, and overdue assignments visible
     filtered = filtered.filter(assignment => 
-      assignment.status !== 'completed' && 
-      assignment.status !== 'in_progress'
+      assignment.status !== 'completed'
     );
 
     console.log('Filtered assignments:', filtered.length);
@@ -320,6 +365,8 @@ export const TechnicianDashboard = () => {
         return <Badge variant="secondary" className="bg-orange-100 text-orange-800">Pending</Badge>;
       case 'in_progress':
         return <Badge variant="secondary" className="bg-blue-100 text-blue-800">In Progress</Badge>;
+      case 'submitted':
+        return <Badge variant="secondary" className="bg-purple-100 text-purple-800">Submitted</Badge>;
       case 'completed':
         return <Badge variant="default" className="bg-green-100 text-green-800">Completed</Badge>;
       case 'overdue':
@@ -335,6 +382,8 @@ export const TechnicianDashboard = () => {
         return <Clock className="h-4 w-4 text-orange-500" />;
       case 'in_progress':
         return <Play className="h-4 w-4 text-blue-500" />;
+      case 'submitted':
+        return <ClipboardList className="h-4 w-4 text-purple-500" />;
       case 'completed':
         return <CheckCircle className="h-4 w-4 text-green-500" />;
       case 'overdue':
@@ -354,7 +403,7 @@ export const TechnicianDashboard = () => {
           <Button 
             key="start"
             size="sm" 
-            className="bg-green-600 hover:bg-green-700"
+            variant="success"
             onClick={() => navigate(`/checklists/${assignment.checklist_id}/execute?assignment=${assignment.id}`)}
           >
             <Play className="h-4 w-4 mr-1" />
@@ -367,12 +416,24 @@ export const TechnicianDashboard = () => {
           <Button 
             key="resume"
             size="sm" 
-            variant="outline"
-            className="border-blue-600 text-blue-600 hover:bg-blue-50"
+            variant="outline-info"
             onClick={() => navigate(`/checklists/${assignment.checklist_id}/execute?assignment=${assignment.id}`)}
           >
             <Play className="h-4 w-4 mr-1" />
             Resume Checklist
+          </Button>
+        );
+        break;
+      case 'submitted':
+        buttons.push(
+          <Button 
+            key="view-submission"
+            size="sm" 
+            variant="outline-info"
+            onClick={() => navigate(`/submissions`)}
+          >
+            <ClipboardList className="h-4 w-4 mr-1" />
+            View Submission
           </Button>
         );
         break;
@@ -381,8 +442,7 @@ export const TechnicianDashboard = () => {
           <Button 
             key="start-overdue"
             size="sm" 
-            variant="outline"
-            className="border-red-600 text-red-600 hover:bg-red-50"
+            variant="outline-danger"
             onClick={() => navigate(`/checklists/${assignment.checklist_id}/execute?assignment=${assignment.id}`)}
           >
             <Play className="h-4 w-4 mr-1" />
@@ -432,79 +492,46 @@ export const TechnicianDashboard = () => {
   if (!user) return null;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6 p-4 sm:p-6">
       <div>
-        <h1 className="text-3xl font-bold text-foreground">
+        <h1 className="text-2xl sm:text-3xl font-bold text-foreground">
           Hi {user.name}, here are your assigned checklists
         </h1>
-        <p className="text-muted-foreground">
+        <p className="text-muted-foreground text-sm sm:text-base">
           Updated today at {new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}
         </p>
       </div>
 
-      {/* Summary Statistics */}
-      <div className="grid gap-4 md:grid-cols-3">
-        <Card className="border-orange-200 bg-gradient-to-br from-orange-50 to-orange-100 hover:shadow-lg transition-shadow cursor-pointer" 
-              onClick={() => {
-                setStatusFilter('pending');
-                setSearchTerm('');
-                setActiveFilters([]);
-              }}>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium text-orange-800">Pending Checklists</CardTitle>
-            <ClipboardList className="h-4 w-4 text-orange-600" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-orange-900">
-              {stats.pendingChecklists}
-            </div>
-            <p className={`text-xs flex items-center ${stats.trends.pendingChecklists.color}`}>
-              <TrendingUp className="h-3 w-3 mr-1" />
-              {stats.trends.pendingChecklists.text}
-            </p>
-          </CardContent>
-        </Card>
-        
-        <Card className="border-green-200 bg-gradient-to-br from-green-50 to-green-100 hover:shadow-lg transition-shadow cursor-pointer"
-              onClick={() => {
-                setStatusFilter('completed');
-                setSearchTerm('');
-                setActiveFilters([]);
-              }}>
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium text-green-800">Completed Today</CardTitle>
-            <CheckCircle className="h-4 w-4 text-green-600" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-green-900">
-              {stats.completedToday}
-            </div>
-            <p className={`text-xs flex items-center ${stats.trends.completedToday.color}`}>
-              <TrendingUp className="h-3 w-3 mr-1" />
-              {stats.trends.completedToday.text}
-            </p>
-          </CardContent>
-        </Card>
-        
-        <Card className="border-red-200 bg-gradient-to-br from-red-50 to-red-100">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium text-red-800">Issues Found</CardTitle>
-            <AlertTriangle className="h-4 w-4 text-red-600" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-2xl font-bold text-red-900">
-              {stats.issuesFound}
-            </div>
-            <p className={`text-xs flex items-center ${stats.trends.issuesFound.color}`}>
-              <TrendingUp className="h-3 w-3 mr-1" />
-              {stats.trends.issuesFound.text}
-            </p>
-          </CardContent>
-        </Card>
+      {/* KPI Cards */}
+      <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3">
+        <KPICard
+          title="Pending Checklists"
+          value={stats.pendingChecklists}
+          description="Awaiting completion"
+          icon={ClipboardList}
+          variant="warning"
+          trend={stats.trends.pendingChecklists}
+        />
+        <KPICard
+          title="Completed Today"
+          value={stats.completedToday}
+          description="Checklists completed"
+          icon={CheckCircle}
+          variant="success"
+          trend={stats.trends.completedToday}
+        />
+        <KPICard
+          title="Issues Found"
+          value={stats.issuesFound}
+          description="Requiring attention"
+          icon={AlertTriangle}
+          variant="destructive"
+          trend={stats.trends.issuesFound}
+        />
       </div>
 
       {/* Filters */}
-      <Card>
+      <Card className="rounded-2xl shadow-soft">
         <CardContent className="pt-6">
           <div className="flex flex-wrap items-center gap-3">
             <div className="flex items-center gap-2">
@@ -529,6 +556,7 @@ export const TechnicianDashboard = () => {
                 <SelectItem value="all">All Status</SelectItem>
                 <SelectItem value="pending">Pending</SelectItem>
                 <SelectItem value="in_progress">In Progress</SelectItem>
+                <SelectItem value="submitted">Submitted</SelectItem>
                 <SelectItem value="completed">Completed</SelectItem>
                 <SelectItem value="overdue">Overdue</SelectItem>
               </SelectContent>
@@ -576,7 +604,7 @@ export const TechnicianDashboard = () => {
       </Card>
 
       {/* Checklists Table */}
-      <Card>
+      <Card className="rounded-2xl shadow-soft">
         <CardHeader>
           <CardTitle>Your Checklists</CardTitle>
           <CardDescription>

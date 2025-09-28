@@ -22,6 +22,7 @@ import { Locations } from "@/pages/locations/Locations";
 import { Equipment } from "@/pages/equipment/Equipment";
 import { ActivityLog as OriginalActivityLog } from "@/pages/activity-log/ActivityLog";
 import { ActivityLogbook } from "@/pages/logbook/ActivityLogbook";
+import { SupervisorLogbook } from "@/pages/logbook/SupervisorLogbook";
 import { Settings } from "@/pages/settings/Settings";
 import { ChecklistLibrary } from "@/pages/checklist-library/ChecklistLibrary";
 import { ChecklistEditor } from "@/pages/checklist-library/ChecklistEditor";
@@ -32,6 +33,10 @@ import { ActivityLog } from "@/pages/activity-log/ActivityLog";
 import { TeamStructure } from "@/pages/admin/TeamStructure";
 import { UserProfile } from "@/pages/profile/UserProfile";
 import { DeactivatedUser } from "@/pages/auth/DeactivatedUser";
+import { Analytics } from "@/pages/analytics/Analytics";
+import { ManagerAnalytics } from "@/pages/analytics/ManagerAnalytics";
+import { Reports } from "@/pages/reports/Reports";
+import { ManagerReports } from "@/pages/reports/ManagerReports";
 import NotFound from "./pages/NotFound";
 
 const queryClient = new QueryClient();
@@ -120,6 +125,24 @@ const ChecklistsRouter = () => {
   }
 };
 
+const LogbookRouter = () => {
+  const { user } = useAuth();
+  
+  if (!user) return null;
+  
+  console.log('[Route] LogbookRouter select by role', { role: user.role });
+  switch (user.role) {
+    case 'technician':
+      return <ActivityLogbook />;
+    case 'supervisor':
+      return <ActivityLogbook />;
+  
+    default:
+      console.warn('[Route] Unknown role, redirecting to /404', { role: (user as any).role });
+      return <Navigate to="/404" replace />;
+  }
+};
+
 const App = () => (
   <QueryClientProvider client={queryClient}>
     <AuthProvider>
@@ -166,7 +189,7 @@ const App = () => (
               path="/logbook" 
               element={
                 <ProtectedRoute>
-                  <ActivityLogbook />
+                  <LogbookRouter />
                 </ProtectedRoute>
               } 
             />
@@ -206,10 +229,15 @@ const App = () => (
               path="/reports" 
               element={
                 <ProtectedRoute>
-                  <div className="p-6">
-                    <h1 className="text-2xl font-bold">Reports</h1>
-                    <p className="text-muted-foreground">Generate and view reports</p>
-                  </div>
+                  <Reports />
+                </ProtectedRoute>
+              } 
+            />
+            <Route 
+              path="/manager-reports" 
+              element={
+                <ProtectedRoute>
+                  <ManagerReports />
                 </ProtectedRoute>
               } 
             />
@@ -217,10 +245,15 @@ const App = () => (
               path="/analytics" 
               element={
                 <ProtectedRoute>
-                  <div className="p-6">
-                    <h1 className="text-2xl font-bold">Analytics</h1>
-                    <p className="text-muted-foreground">View performance analytics</p>
-                  </div>
+                  <Analytics />
+                </ProtectedRoute>
+              } 
+            />
+            <Route 
+              path="/manager-analytics" 
+              element={
+                <ProtectedRoute>
+                  <ManagerAnalytics />
                 </ProtectedRoute>
               } 
             />

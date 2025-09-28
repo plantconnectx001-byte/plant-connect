@@ -137,7 +137,7 @@ export const ActivityLog = () => {
           action_type: actionType,
           description,
           details,
-          ip_address: '127.0.0.1' // In production, get real IP
+         
         }]);
 
       if (error) throw error;
@@ -148,13 +148,13 @@ export const ActivityLog = () => {
 
   const exportActivityLog = () => {
     const csvData = [
-      ['Timestamp', 'User', 'Action', 'Description', 'IP Address'],
+      ['Timestamp', 'User', 'Action', 'Description' ],
       ...activities.map(activity => [
         new Date(activity.created_at).toLocaleString(),
         activity.user_name,
         activity.action_type,
         activity.description,
-        activity.ip_address
+       
       ])
     ];
 
@@ -235,28 +235,23 @@ export const ActivityLog = () => {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
+    <div className="space-y-4 sm:space-y-6 p-4 sm:p-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-foreground">Activity Logs</h1>
-          <p className="text-muted-foreground">Monitor system activities and user actions</p>
+          <h1 className="text-2xl sm:text-3xl font-bold text-foreground">Activity Logs</h1>
+          <p className="text-muted-foreground text-sm sm:text-base">Monitor system activities and user actions</p>
           {lastUpdated && (
             <p className="text-sm text-muted-foreground mt-1">
               Last updated: {lastUpdated.toLocaleTimeString()}
             </p>
           )}
         </div>
-        <div className="flex gap-2">
-          <Button variant="outline" onClick={() => fetchActivityLog(true)} disabled={refreshing}>
+        <div className="flex flex-col sm:flex-row gap-2">
+          <Button variant="outline" onClick={() => fetchActivityLog(true)} disabled={refreshing} className="w-full sm:w-auto">
             {refreshing ? 'Refreshing...' : 'Refresh'}
           </Button>
-          <Button variant="outline" onClick={async () => {
-            await logActivity('system', 'Test activity logged from Activity Log page', { test: true });
-            fetchActivityLog();
-          }}>
-            Test Log
-          </Button>
-          <Button variant="outline" onClick={exportActivityLog}>
+          
+          <Button variant="outline" onClick={exportActivityLog} className="w-full sm:w-auto">
             <Download className="mr-2 h-4 w-4" />
             Export CSV
           </Button>
@@ -272,7 +267,7 @@ export const ActivityLog = () => {
           </CardTitle>
         </CardHeader>
         <CardContent>
-          <div className="flex gap-4">
+          <div className="flex flex-col sm:flex-row gap-4">
             <div className="flex-1">
               <div className="relative">
                 <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 h-4 w-4 text-muted-foreground" />
@@ -285,7 +280,7 @@ export const ActivityLog = () => {
               </div>
             </div>
             <Select value={actionFilter} onValueChange={setActionFilter}>
-              <SelectTrigger className="w-40">
+              <SelectTrigger className="w-full sm:w-40">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -333,8 +328,7 @@ export const ActivityLog = () => {
                       <TableHead className="hidden md:table-cell w-auto">User</TableHead>
                       <TableHead className="w-auto">Action</TableHead>
                       <TableHead className="hidden lg:table-cell w-auto">Description</TableHead>
-                      <TableHead className="hidden xl:table-cell w-auto">IP Address</TableHead>
-                      <TableHead className="w-auto">Details</TableHead>
+                    
                     </TableRow>
                   </TableHeader>
                   <TableBody>
@@ -360,7 +354,7 @@ export const ActivityLog = () => {
                         </TableCell>
                         <TableCell>
                           <div className="flex items-center gap-2">
-                            {getActionIcon(activity.action_type)}
+                           
                             <Badge variant={getActionBadgeVariant(activity.action_type)}>
                               {activity.action_type.replace('_', ' ')}
                             </Badge>
@@ -369,33 +363,8 @@ export const ActivityLog = () => {
                         <TableCell className="hidden lg:table-cell max-w-xs truncate">
                           {activity.description}
                         </TableCell>
-                        <TableCell className="hidden xl:table-cell">
-                          <code className="text-xs bg-muted px-2 py-1 rounded">
-                            {activity.ip_address}
-                          </code>
-                        </TableCell>
-                        <TableCell>
-                          <div className="space-y-1">
-                            {activity.details && Object.keys(activity.details).length > 0 ? (
-                              <Button size="sm" variant="outline" onClick={() => {
-                                alert(JSON.stringify(activity.details, null, 2));
-                              }}>
-                                <FileText className="h-3 w-3 mr-1" />
-                                <span className="hidden sm:inline">View</span>
-                              </Button>
-                            ) : (
-                              <span className="text-muted-foreground text-sm">-</span>
-                            )}
-                            <div className="text-xs text-muted-foreground lg:hidden truncate max-w-[200px]">
-                              {activity.description}
-                            </div>
-                            <div className="text-xs text-muted-foreground xl:hidden">
-                              <code className="bg-muted px-1 py-0.5 rounded text-xs">
-                                {activity.ip_address}
-                              </code>
-                            </div>
-                          </div>
-                        </TableCell>
+                       
+                       
                       </TableRow>
                     ))}
                   </TableBody>

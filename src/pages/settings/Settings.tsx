@@ -111,17 +111,17 @@ export const Settings = () => {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
+    <div className="space-y-4 sm:space-y-6 p-4 sm:p-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-foreground">Notification Settings</h1>
-          <p className="text-muted-foreground">Configure your notification preferences</p>
+          <h1 className="text-2xl sm:text-3xl font-bold text-foreground">Notification Settings</h1>
+          <p className="text-muted-foreground text-sm sm:text-base">Configure your notification preferences</p>
         </div>
-        <div className="flex gap-2">
-          <Button variant="outline" onClick={resetToDefaults}>
+        <div className="flex flex-col sm:flex-row gap-2">
+          <Button variant="outline" onClick={resetToDefaults} className="w-full sm:w-auto">
             Reset to Defaults
           </Button>
-          <Button onClick={saveSettings} disabled={saving}>
+          <Button onClick={saveSettings} disabled={saving} className="w-full sm:w-auto">
             <Save className="mr-2 h-4 w-4" />
             {saving ? 'Saving...' : 'Save Settings'}
           </Button>

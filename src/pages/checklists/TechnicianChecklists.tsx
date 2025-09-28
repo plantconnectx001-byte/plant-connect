@@ -224,7 +224,7 @@ export const TechnicianChecklists = () => {
           <Button 
             key="start"
             size="sm" 
-            className="bg-green-600 hover:bg-green-700"
+            variant="success"
             onClick={() => navigate(`/checklists/${assignment.checklist_id}/execute?assignment=${assignment.id}`)}
           >
             <Play className="h-4 w-4 mr-1" />
@@ -237,8 +237,7 @@ export const TechnicianChecklists = () => {
           <Button 
             key="resume"
             size="sm" 
-            variant="outline"
-            className="border-blue-600 text-blue-600 hover:bg-blue-50"
+            variant="outline-info"
             onClick={() => navigate(`/checklists/${assignment.checklist_id}/execute?assignment=${assignment.id}`)}
           >
             <Play className="h-4 w-4 mr-1" />
@@ -251,8 +250,7 @@ export const TechnicianChecklists = () => {
           <Button 
             key="start-overdue"
             size="sm" 
-            variant="outline"
-            className="border-red-600 text-red-600 hover:bg-red-50"
+            variant="outline-danger"
             onClick={() => navigate(`/checklists/${assignment.checklist_id}/execute?assignment=${assignment.id}`)}
           >
             <Play className="h-4 w-4 mr-1" />

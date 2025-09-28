@@ -448,7 +448,18 @@ export const ChecklistAssignments = () => {
         .from('checklist_assignments' as any)
         .insert(assignmentInserts);
 
-      if (error) throw error;
+      if (error) {
+        // Handle duplicate key error gracefully
+        if (error.code === '23505') { // Unique constraint violation
+          toast({
+            title: 'Some assignments already exist',
+            description: 'Some users already have assignments for this checklist. Only new assignments were created.',
+            variant: 'destructive'
+          });
+        } else {
+          throw error;
+        }
+      }
 
       // Generate recurring assignments if needed
       if (assignmentType === 'recurring') {

@@ -198,13 +198,13 @@ export const ChecklistLibrary = () => {
   const zonesForPlant = zones.filter(z => z.plant_id === plantFilter || plantFilter === 'all');
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
+    <div className="space-y-4 sm:space-y-6 p-4 sm:p-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-foreground">Checklist Library</h1>
-          <p className="text-muted-foreground">Browse and manage all checklist templates used across the plant</p>
+          <h1 className="text-2xl sm:text-3xl font-bold text-foreground">Checklist Library</h1>
+          <p className="text-muted-foreground text-sm sm:text-base">Browse and manage all checklist templates used across the plant</p>
         </div>
-        <Button className="rounded-xl" onClick={() => navigate('/checklist-library/new')}>
+        <Button className="rounded-xl w-full sm:w-auto" onClick={() => navigate('/checklist-library/new')}>
           <Plus className="mr-2 h-4 w-4" />
           Create New Checklist
         </Button>
@@ -213,9 +213,9 @@ export const ChecklistLibrary = () => {
       {/* Filters */}
       <Card className="rounded-2xl">
         <CardContent className="pt-6">
-          <div className="flex  items-center gap-3">
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
             <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="rounded-xl min-w-[120px]"><SelectValue placeholder="Status" /></SelectTrigger>
+              <SelectTrigger className="rounded-xl w-full sm:min-w-[120px]"><SelectValue placeholder="Status" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">Status</SelectItem>
                 <SelectItem value="active">Active</SelectItem>
@@ -223,22 +223,22 @@ export const ChecklistLibrary = () => {
               </SelectContent>
             </Select>
             <Select value={plantFilter} onValueChange={setPlantFilter}>
-              <SelectTrigger className="rounded-xl min-w-[140px]"><SelectValue placeholder="Plant" /></SelectTrigger>
+              <SelectTrigger className="rounded-xl w-full sm:min-w-[140px]"><SelectValue placeholder="Plant" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Plants</SelectItem>
                 {plants.map(p => (<SelectItem key={p.id} value={p.id}>{p.name}</SelectItem>))}
               </SelectContent>
             </Select>
             <Select value={zoneFilter} onValueChange={setZoneFilter}>
-              <SelectTrigger className="rounded-xl min-w-[140px]"><SelectValue placeholder="Zone" /></SelectTrigger>
+              <SelectTrigger className="rounded-xl w-full sm:min-w-[140px]"><SelectValue placeholder="Zone" /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Zones</SelectItem>
                 {zonesForPlant.map(z => (<SelectItem key={z.id} value={z.id}>{z.name}</SelectItem>))}
               </SelectContent>
             </Select>
-            <div className="ml-auto relative">
+            <div className="w-full sm:ml-auto sm:relative">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input placeholder="Search by name" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="pl-9 rounded-xl w-[260px]" />
+              <Input placeholder="Search by name" value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="pl-9 rounded-xl w-full sm:w-[260px]" />
             </div>
           </div>
         </CardContent>
@@ -261,7 +261,24 @@ export const ChecklistLibrary = () => {
                 <div className="flex flex-wrap items-center gap-2">
                   <span className="text-muted-foreground">Questions</span>
                   <Badge variant="secondary">{c.general_questions.length} General</Badge>
-                  <Badge variant="secondary">{c.equipment_questions.length} per Equipment</Badge>
+                  <Badge variant="secondary">{(() => {
+                    // Calculate questions per equipment properly
+                    const equipmentQuestions = c.equipment_questions || [];
+                    if (equipmentQuestions.length === 0) return '0 per Equipment';
+                    
+                    // Check if using shared mode (all questions have equipment: 'SHARED')
+                    const isSharedMode = equipmentQuestions.every((q: any) => q.equipment === 'SHARED');
+                    
+                    if (isSharedMode) {
+                      // In shared mode, show total count as "per Equipment"
+                      return `${equipmentQuestions.length} per Equipment`;
+                    } else {
+                      // In per-equipment mode, calculate unique questions per equipment
+                      const uniqueEquipmentNames = [...new Set(equipmentQuestions.map((q: any) => q.equipment))];
+                      const questionsPerEquipment = equipmentQuestions.length / uniqueEquipmentNames.length;
+                      return `${Math.round(questionsPerEquipment)} per Equipment`;
+                    }
+                  })()}</Badge>
                 </div>
               </div>
 

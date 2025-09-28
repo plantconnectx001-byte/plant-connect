@@ -75,29 +75,44 @@ export const Analytics = () => {
       startDate.setDate(startDate.getDate() - days);
       const startDateStr = startDate.toISOString().split('T')[0];
 
-      // Fetch submissions data
-      const { data: submissions } = await supabase
+      // Build queries based on user role
+      let submissionsQuery = supabase
         .from('submissions')
-        .select('status, submitted_at')
+        .select(`
+          status, 
+          submitted_at, 
+          completed_at,
+          checklists(plants(name))
+        `)
         .gte('submitted_at', `${startDateStr}T00:00:00`);
 
-      // Fetch users data
-      const { data: users } = await supabase
+      let usersQuery = supabase
         .from('profiles')
-        .select('role, status, created_at')
+        .select('role, is_active, created_at, plant, zone')
         .gte('created_at', `${startDateStr}T00:00:00`);
 
-      // Fetch issues data
-      const { data: issues } = await supabase
+      let issuesQuery = supabase
         .from('issues')
-        .select('status, created_at')
+        .select('status, created_at, plant, zone, category')
         .gte('created_at', `${startDateStr}T00:00:00`);
+
+      // Filter by plant for managers
+      if (user?.role === 'manager' && user?.plant) {
+        submissionsQuery = submissionsQuery.eq('checklists.plants.name', user.plant);
+        usersQuery = usersQuery.eq('plant', user.plant);
+        issuesQuery = issuesQuery.eq('plant', user.plant);
+      }
+
+      // Fetch data
+      const { data: submissions } = await submissionsQuery;
+      const { data: users } = await usersQuery;
+      const { data: issues } = await issuesQuery;
 
       // Calculate analytics
       const totalSubmissions = submissions?.length || 0;
       const approvedSubmissions = submissions?.filter(s => s.status === 'approved').length || 0;
       const totalUsers = users?.length || 0;
-      const activeUsers = users?.filter(u => u.status === 'active').length || 0;
+      const activeUsers = users?.filter(u => u.is_active).length || 0;
       const totalIssues = issues?.length || 0;
       const complianceRate = totalSubmissions > 0 ? Math.round((approvedSubmissions / totalSubmissions) * 100) : 0;
 
@@ -236,15 +251,21 @@ export const Analytics = () => {
   if (!user) return null;
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
+    <div className="space-y-4 sm:space-y-6 p-4 sm:p-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-foreground">Analytics Dashboard</h1>
-          <p className="text-muted-foreground">Performance metrics and insights</p>
+          <h1 className="text-2xl sm:text-3xl font-bold text-foreground">
+            Analytics Dashboard
+            {user?.role === 'manager' && user?.plant && ` - ${user.plant}`}
+          </h1>
+          <p className="text-muted-foreground text-sm sm:text-base">
+            Performance metrics and insights
+            {user?.role === 'manager' && user?.plant && ` for ${user.plant}`}
+          </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-col sm:flex-row gap-2">
           <Select value={dateRange} onValueChange={setDateRange}>
-            <SelectTrigger className="w-32">
+            <SelectTrigger className="w-full sm:w-32">
               <SelectValue />
             </SelectTrigger>
             <SelectContent>
@@ -253,7 +274,7 @@ export const Analytics = () => {
               <SelectItem value="90">Last 90 days</SelectItem>
             </SelectContent>
           </Select>
-          <Button variant="outline" onClick={exportAnalytics}>
+          <Button variant="outline" onClick={exportAnalytics} className="w-full sm:w-auto">
             <Download className="mr-2 h-4 w-4" />
             Export
           </Button>
@@ -261,7 +282,7 @@ export const Analytics = () => {
       </div>
 
       {/* Key Metrics */}
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
         <Card>
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
             <CardTitle className="text-sm font-medium">Total Submissions</CardTitle>
@@ -332,7 +353,7 @@ export const Analytics = () => {
       </div>
 
       {/* Charts */}
-      <div className="grid gap-6 md:grid-cols-2">
+      <div className="grid gap-6 grid-cols-1 lg:grid-cols-2">
         {/* Submissions Trend */}
         <Card>
           <CardHeader>
@@ -429,7 +450,7 @@ export const Analytics = () => {
               <p>No user data available</p>
             </div>
           ) : (
-            <div className="grid gap-6 md:grid-cols-2">
+            <div className="grid gap-6 grid-cols-1 lg:grid-cols-2">
               <ResponsiveContainer width="100%" height={300}>
                 <PieChart>
                   <Pie

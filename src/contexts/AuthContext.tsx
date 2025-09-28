@@ -81,7 +81,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
         const { data: profile, error } = await supabase
           .from('profiles')
-          .select('*')
+          .select(`
+            *,
+            plants(name),
+            zones(name),
+            areas(name)
+          `)
           .eq('user_id', userId)
           .single();
 
@@ -118,14 +123,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             name: profile.name,
             email: profile.email,
             role: profile.role as UserRole,
-            plant: profile.plant,
-            zone: profile.zone,
+            plant: profile.plants?.name || 'Unknown Plant',
+            zone: profile.zones?.name,
             avatar: profile.avatar_url,
             plant_id: profile.plant_id,
             zone_id: profile.zone_id,
             area_id: profile.area_id,
           };
           console.log('[Auth] Profile loaded, updating user', nextUser);
+          console.log('[Auth] Raw profile data:', profile);
+          console.log('[Auth] Plant ID check:', { plant_id: profile.plant_id, type: typeof profile.plant_id });
           setUser(nextUser);
         } else {
           console.log('[Auth] No profile found for userId', userId);

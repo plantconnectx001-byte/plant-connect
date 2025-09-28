@@ -220,7 +220,8 @@ export const ChecklistForm: React.FC<ChecklistFormProps> = ({ checklistId: propC
           responses: {
             general: responses,
             equipment: equipmentValues,
-            remarks: remarks
+            remarks: remarks,
+            assignment_id: assignmentId // Store assignment ID in responses for tracking
           },
           sync_status: 'synced'
         })

@@ -16,10 +16,9 @@ interface Issue {
   title: string;
   description: string;
   equipment_no: string;
-  priority: string;
   status: string;
   reported_by_name: string;
-  assigned_to_name: string | null;
+  submission_id: string | null;
   created_at: string;
   area_name: string;
 }
@@ -30,7 +29,6 @@ export const Issues = () => {
   const [filteredIssues, setFilteredIssues] = useState<Issue[]>([]);
   const [loading, setLoading] = useState(true);
   const [statusFilter, setStatusFilter] = useState('all');
-  const [priorityFilter, setPriorityFilter] = useState('all');
   const [searchTerm, setSearchTerm] = useState('');
 
   useEffect(() => {
@@ -39,7 +37,7 @@ export const Issues = () => {
 
   useEffect(() => {
     filterIssues();
-  }, [issues, statusFilter, priorityFilter, searchTerm]);
+  }, [issues, statusFilter, searchTerm]);
 
   const fetchIssues = async () => {
     try {
@@ -47,7 +45,15 @@ export const Issues = () => {
         .from('issues')
         .select(`
           *,
-          areas(name)
+          areas(name),
+          submissions(
+            checklist_id,
+            checklists(
+              plants(name),
+              zones(name),
+              areas(name)
+            )
+          )
         `)
         .order('created_at', { ascending: false });
 
@@ -55,8 +61,7 @@ export const Issues = () => {
 
       // Fetch user profiles separately
       const userIds = [...new Set([
-        ...data?.map(item => item.reported_by).filter(Boolean) || [],
-        ...data?.map(item => item.assigned_to).filter(Boolean) || []
+        ...data?.map(item => item.reported_by).filter(Boolean) || []
       ])];
 
       const { data: profiles } = await supabase
@@ -68,18 +73,36 @@ export const Issues = () => {
 
       const profileMap = new Map(profiles?.map(p => [p.user_id, p.name]) || []);
 
-      const formattedData = data?.map(item => ({
-        id: item.id,
-        title: item.title,
-        description: item.description,
-        equipment_no: item.equipment_no || 'N/A',
-        priority: item.priority,
-        status: item.status,
-        reported_by_name: profileMap.get(item.reported_by) || 'Unknown',
-        assigned_to_name: item.assigned_to ? profileMap.get(item.assigned_to) || null : null,
-        created_at: item.created_at,
-        area_name: item.areas?.name || 'Unknown Area',
-      })) || [];
+      const formattedData = data?.map(item => {
+        // Try to get area name from different sources
+        let areaName = 'Unknown Area';
+        
+        if (item.areas?.name) {
+          // Direct area relationship
+          areaName = item.areas.name;
+        } else if (item.submissions?.checklists?.areas?.name) {
+          // From submission -> checklist -> area
+          areaName = item.submissions.checklists.areas.name;
+        } else if (item.submissions?.checklists?.zones?.name) {
+          // Fallback to zone name
+          areaName = item.submissions.checklists.zones.name;
+        } else if (item.submissions?.checklists?.plants?.name) {
+          // Fallback to plant name
+          areaName = item.submissions.checklists.plants.name;
+        }
+
+        return {
+          id: item.id,
+          title: item.title,
+          description: item.description,
+          equipment_no: item.equipment_no || 'N/A',
+          status: item.status,
+          reported_by_name: profileMap.get(item.reported_by) || 'Unknown',
+          submission_id: item.submission_id || null,
+          created_at: item.created_at,
+          area_name: areaName,
+        };
+      }) || [];
 
       setIssues(formattedData);
     } catch (error) {
@@ -96,10 +119,6 @@ export const Issues = () => {
       filtered = filtered.filter(issue => issue.status === statusFilter);
     }
 
-    if (priorityFilter !== 'all') {
-      filtered = filtered.filter(issue => issue.priority === priorityFilter);
-    }
-
     if (searchTerm) {
       filtered = filtered.filter(issue =>
         issue.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -111,20 +130,6 @@ export const Issues = () => {
     setFilteredIssues(filtered);
   };
 
-  const getPriorityBadgeVariant = (priority: string) => {
-    switch (priority) {
-      case 'critical':
-        return 'destructive';
-      case 'high':
-        return 'destructive';
-      case 'medium':
-        return 'secondary';
-      case 'low':
-        return 'outline';
-      default:
-        return 'outline';
-    }
-  };
 
   const getStatusBadgeVariant = (status: string) => {
     switch (status) {
@@ -155,16 +160,28 @@ export const Issues = () => {
 
   const updateIssueStatus = async (issueId: string, newStatus: string) => {
     try {
+      const updateData: any = { 
+        status: newStatus,
+        updated_at: new Date().toISOString()
+      };
+
+      // Set resolved_at only for resolved status
+      if (newStatus === 'resolved') {
+        updateData.resolved_at = new Date().toISOString();
+      } else if (newStatus === 'open' || newStatus === 'in_progress') {
+        updateData.resolved_at = null;
+      }
+
       const { error } = await supabase
         .from('issues')
-        .update({ status: newStatus, resolved_at: newStatus === 'resolved' ? new Date().toISOString() : null })
+        .update(updateData)
         .eq('id', issueId);
 
       if (error) throw error;
 
       toast({
         title: 'Issue updated',
-        description: `Issue status changed to ${newStatus}`,
+        description: `Issue status changed to ${newStatus.replace('_', ' ')}`,
       });
 
       fetchIssues();
@@ -181,10 +198,10 @@ export const Issues = () => {
   if (!user) return null;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6 p-4 sm:p-6">
       <div>
-        <h1 className="text-3xl font-bold text-foreground">Issues</h1>
-        <p className="text-muted-foreground">Track and manage reported issues</p>
+        <h1 className="text-2xl sm:text-3xl font-bold text-foreground">Issues</h1>
+        <p className="text-muted-foreground text-sm sm:text-base">Track and manage reported issues</p>
       </div>
 
       <Card>
@@ -193,7 +210,7 @@ export const Issues = () => {
             <AlertTriangle className="h-5 w-5" />
             Issue Management
           </CardTitle>
-          <div className="flex gap-4 mt-4">
+          <div className="flex flex-col sm:flex-row gap-4 mt-4">
             <div className="flex-1">
               <Input
                 placeholder="Search issues..."
@@ -202,7 +219,7 @@ export const Issues = () => {
               />
             </div>
             <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="w-32">
+              <SelectTrigger className="w-full sm:w-32">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -211,18 +228,6 @@ export const Issues = () => {
                 <SelectItem value="in_progress">In Progress</SelectItem>
                 <SelectItem value="resolved">Resolved</SelectItem>
                 <SelectItem value="closed">Closed</SelectItem>
-              </SelectContent>
-            </Select>
-            <Select value={priorityFilter} onValueChange={setPriorityFilter}>
-              <SelectTrigger className="w-32">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All Priority</SelectItem>
-                <SelectItem value="critical">Critical</SelectItem>
-                <SelectItem value="high">High</SelectItem>
-                <SelectItem value="medium">Medium</SelectItem>
-                <SelectItem value="low">Low</SelectItem>
               </SelectContent>
             </Select>
           </div>
@@ -245,10 +250,8 @@ export const Issues = () => {
                     <TableHead className="w-auto">Title</TableHead>
                     <TableHead className="hidden md:table-cell w-auto">Equipment</TableHead>
                     <TableHead className="hidden lg:table-cell w-auto">Area</TableHead>
-                    <TableHead className="w-auto">Priority</TableHead>
                     <TableHead className="w-auto">Status</TableHead>
                     <TableHead className="hidden xl:table-cell w-auto">Reported By</TableHead>
-                    <TableHead className="hidden xl:table-cell w-auto">Assigned To</TableHead>
                     <TableHead className="hidden lg:table-cell w-auto">Date</TableHead>
                     <TableHead className="w-auto">Actions</TableHead>
                   </TableRow>
@@ -269,25 +272,10 @@ export const Issues = () => {
                             <User className="h-3 w-3 inline mr-1" />
                             {issue.reported_by_name}
                           </div>
-                          <div className="text-xs text-muted-foreground xl:hidden">
-                            {issue.assigned_to_name ? (
-                              <>
-                                <User className="h-3 w-3 inline mr-1" />
-                                {issue.assigned_to_name}
-                              </>
-                            ) : (
-                              <Badge variant="outline" className="text-xs">Unassigned</Badge>
-                            )}
-                          </div>
                         </div>
                       </TableCell>
                       <TableCell className="hidden md:table-cell">{issue.equipment_no}</TableCell>
                       <TableCell className="hidden lg:table-cell">{issue.area_name}</TableCell>
-                      <TableCell>
-                        <Badge variant={getPriorityBadgeVariant(issue.priority)}>
-                          {issue.priority}
-                        </Badge>
-                      </TableCell>
                       <TableCell>
                         <div className="flex items-center gap-2">
                           {getStatusIcon(issue.status)}
@@ -302,37 +290,18 @@ export const Issues = () => {
                           {issue.reported_by_name}
                         </div>
                       </TableCell>
-                      <TableCell className="hidden xl:table-cell">
-                        {issue.assigned_to_name ? (
-                          <div className="flex items-center gap-1">
-                            <User className="h-3 w-3" />
-                            {issue.assigned_to_name}
-                          </div>
-                        ) : (
-                          <Badge variant="outline">Unassigned</Badge>
-                        )}
-                      </TableCell>
                       <TableCell className="hidden lg:table-cell">
                         {new Date(issue.created_at).toLocaleDateString()}
                       </TableCell>
                       <TableCell>
                         <div className="flex flex-col gap-1">
-                          <Link to={`/issues/${issue.id}`}>
-                            <Button size="sm" variant="outline" className="text-xs h-7">
-                              <Eye className="mr-1 h-3 w-3" />
-                              <span className="hidden sm:inline">View</span>
-                            </Button>
-                          </Link>
-                          {(user.role === 'supervisor' || user.role === 'manager' || user.role === 'admin') && 
-                           issue.status === 'open' && (
-                            <Button 
-                              size="sm" 
-                              onClick={() => updateIssueStatus(issue.id, 'resolved')}
-                              className="text-xs h-7"
-                            >
-                              <CheckCircle className="mr-1 h-3 w-3" />
-                              <span className="hidden sm:inline">Resolve</span>
-                            </Button>
+                          {issue.submission_id && (
+                            <Link to={`/submissions/${issue.submission_id}`}>
+                              <Button size="sm" variant="outline" className="text-xs h-7">
+                                <Eye className="mr-1 h-3 w-3" />
+                                <span className="hidden sm:inline">View</span>
+                              </Button>
+                            </Link>
                           )}
                         </div>
                       </TableCell>

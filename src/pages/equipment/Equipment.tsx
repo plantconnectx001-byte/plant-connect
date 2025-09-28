@@ -296,15 +296,15 @@ export const Equipment = () => {
   }
 
   return (
-    <div className="space-y-6">
-      <div className="flex items-center justify-between">
+    <div className="space-y-4 sm:space-y-6 p-4 sm:p-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-foreground">Equipment Management</h1>
-          <p className="text-muted-foreground">Manage equipment inventory and maintenance status</p>
+          <h1 className="text-2xl sm:text-3xl font-bold text-foreground">Equipment Management</h1>
+          <p className="text-muted-foreground text-sm sm:text-base">Manage equipment inventory and maintenance status</p>
         </div>
         <Dialog open={isAddEquipmentOpen} onOpenChange={setIsAddEquipmentOpen}>
           <DialogTrigger asChild>
-            <Button>
+            <Button className="w-full sm:w-auto">
               <Plus className="mr-2 h-4 w-4" />
               Add Equipment
             </Button>
@@ -499,11 +499,11 @@ export const Equipment = () => {
                       </TableCell>
                       <TableCell>
                         <div className="flex flex-col gap-1">
-                          <Button size="sm" variant="outline" className="text-xs h-7" onClick={() => editEquipment(item)}>
+                          <Button size="sm" variant="outline-info" className="text-xs h-7" onClick={() => editEquipment(item)}>
                             <Edit className="h-3 w-3" />
                             <span className="hidden sm:inline ml-1">Edit</span>
                           </Button>
-                          <Button size="sm" variant="outline" className="text-xs h-7 text-destructive hover:text-destructive" onClick={() => deleteEquipment(item.id)}>
+                          <Button size="sm" variant="outline-danger" className="text-xs h-7" onClick={() => deleteEquipment(item.id)}>
                             <Trash2 className="h-3 w-3" />
                             <span className="hidden sm:inline ml-1">Delete</span>
                           </Button>

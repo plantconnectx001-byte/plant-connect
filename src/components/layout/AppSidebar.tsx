@@ -14,7 +14,8 @@ import {
   AlertTriangle,
   FileText,
   Activity,
-  User
+  User,
+  BarChart3
 } from 'lucide-react';
 
 const getNavigationItems = (userRole: string, userScope: any) => {
@@ -32,14 +33,15 @@ const getNavigationItems = (userRole: string, userScope: any) => {
       { title: 'Assignments', url: '/checklist-assignments', icon: Users },
       { title: 'Submissions', url: '/submissions', icon: Send },
       { title: 'Issues', url: '/issues', icon: AlertTriangle },
-      { title: 'Activity Log', url: '/activity', icon: Activity },
+      { title: 'Logbook', url: '/logbook', icon: BookOpen },
     ],
     manager: [
       { title: 'Team', url: '/team-management', icon: Users },
       { title: 'Assignments', url: '/checklist-assignments', icon: Users },
       { title: 'Submissions', url: '/submissions', icon: Send },
       { title: 'Issues', url: '/issues', icon: AlertTriangle },
-      { title: 'Activity Log', url: '/activity', icon: Activity },
+      { title: 'Analytics', url: '/manager-analytics', icon: BarChart3 },
+      { title: 'Reports', url: '/manager-reports', icon: FileText },
     ],
     admin: [
       { title: 'Users', url: '/users', icon: Users },
@@ -67,7 +69,7 @@ export const AppSidebar = () => {
   const isActive = (path: string) => location.pathname === path;
 
   return (
-    <Sidebar className="border-r border-border/60 bg-white">
+    <Sidebar className="border-r border-border/60 bg-white shadow-soft">
       <SidebarContent>
         <div className="p-6 border-b border-border/60">
           <div className="flex items-center gap-2">
@@ -85,7 +87,7 @@ export const AppSidebar = () => {
             <SidebarMenu>
               {items.map((item) => (
                 <SidebarMenuItem key={item.title}>
-                  <SidebarMenuButton asChild isActive={isActive(item.url)} className="rounded-xl data-[active=true]:bg-primary data-[active=true]:text-primary-foreground hover:bg-muted/80 transition-colors">
+                  <SidebarMenuButton asChild isActive={isActive(item.url)} className="rounded-2xl data-[active=true]:bg-primary data-[active=true]:text-primary-foreground hover:bg-muted/80 transition-all duration-200">
                     <NavLink to={item.url} className="flex items-center gap-3 px-3 py-2">
                       <item.icon className="h-4 w-4" />
                       <span className="font-medium">{item.title}</span>
@@ -98,7 +100,7 @@ export const AppSidebar = () => {
         </SidebarGroup>
 
         <div className="mt-auto p-6 border-t border-border/60">
-          <div className="p-3 rounded-xl bg-muted/60">
+          <div className="p-3 rounded-2xl bg-muted/60">
             <div className="text-xs text-muted-foreground">Logged in as</div>
             <div className="font-medium text-foreground">{user.name}</div>
             <div className="capitalize text-muted-foreground">{user.role}</div>

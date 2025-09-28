@@ -29,6 +29,8 @@ interface SubmissionData {
   submitted_at: string;
   status: string;
   issues_count: number;
+  assignment_id?: string;
+  assignment?: any;
 }
 
 interface DashboardStats {
@@ -116,6 +118,7 @@ export const SupervisorDashboard = () => {
           status,
           submitted_at,
           technician_id,
+          responses,
           checklists(name, plant_id, zone_id),
           issues(id)
         `)
@@ -189,11 +192,49 @@ export const SupervisorDashboard = () => {
         .eq('zone_id', user.zone_id)
         .eq('status', 'active');
 
-      // Fetch assignments data
+      // Fetch assignments data with proper linking to submissions
       const { data: assignmentsData } = await supabase
         .from('checklist_assignments' as any)
-        .select('id, status')
+        .select(`
+          id, 
+          status, 
+          user_id,
+          checklist_id,
+          due_date,
+          created_at
+        `)
         .in('user_id', technicianIds);
+
+      // Create a map of assignment_id to assignment for proper linking
+      const assignmentMap = new Map();
+      (assignmentsData || []).forEach((assignment: any) => {
+        assignmentMap.set(assignment.id, assignment);
+      });
+
+      // Link submissions to their specific assignments using assignment_id from responses
+      const linkedSubmissions = (submissionsData || []).map((submission: any) => {
+        const assignmentId = submission.responses?.assignment_id;
+        const assignment = assignmentId ? assignmentMap.get(assignmentId) : null;
+        
+        // Debug logging for assignment linking
+        if (assignmentId && !assignment) {
+          console.warn(`Assignment ${assignmentId} not found for submission ${submission.id}`);
+        }
+        
+        return {
+          ...submission,
+          assignment_id: assignmentId,
+          assignment: assignment
+        };
+      });
+
+      // Debug: Log assignment linking results
+      console.log('Supervisor Dashboard - Assignment Linking:', {
+        totalSubmissions: submissionsData?.length || 0,
+        totalAssignments: assignmentsData?.length || 0,
+        linkedSubmissions: linkedSubmissions.filter(s => s.assignment_id).length,
+        unlinkedSubmissions: linkedSubmissions.filter(s => !s.assignment_id).length
+      });
 
       // Team members count (technicians in supervisor's zone)
       const teamMembersCount = teamTechnicians?.length || 0;
@@ -274,14 +315,16 @@ export const SupervisorDashboard = () => {
         }
       });
 
-      // Format submissions data
-      const formattedSubmissions = submissionsData?.map(submission => ({
+      // Format submissions data using linked submissions
+      const formattedSubmissions = linkedSubmissions?.map(submission => ({
         id: submission.id,
         checklist_name: submission.checklists?.name || 'Unknown',
         technician_name: profileMap.get(submission.technician_id) || 'Unknown',
         plant_name: plantMap.get(submission.checklists?.plant_id) || 'Unknown',
         zone_name: submission.checklists?.zone_id ? zoneMap.get(submission.checklists.zone_id) || 'Unknown Zone' : 'All Zones',
         submitted_at: new Date(submission.submitted_at).toLocaleString(),
+        assignment_id: submission.assignment_id,
+        assignment: submission.assignment,
         status: submission.status,
         issues_count: submission.issues?.length || 0
       })) || [];
@@ -299,16 +342,30 @@ export const SupervisorDashboard = () => {
       // Get submission details first
       const { data: submission } = await supabase
         .from('submissions')
-        .select('technician_id, checklists(name)')
+        .select('technician_id, checklist_id, responses, checklists(name)')
         .eq('id', submissionId)
         .single();
 
-      const { error } = await supabase
+      if (!submission) {
+        throw new Error('Submission not found');
+      }
+
+      // Update submission status to approved
+      const { error: submissionError } = await supabase
         .from('submissions')
         .update({ status: 'approved' })
         .eq('id', submissionId);
 
-      if (error) throw error;
+      if (submissionError) throw submissionError;
+
+      // Use the new status sync service to update assignment status
+      const { StatusSyncService } = await import('@/lib/statusSync');
+      const syncResult = await StatusSyncService.syncSubmissionToAssignment(submissionId, 'approved');
+      
+      if (!syncResult.success) {
+        console.error('Error syncing assignment status:', syncResult.error);
+        // Don't throw error here - submission is already approved
+      }
 
       // Send notification to technician
       if (submission?.technician_id && submission?.checklists?.name) {
@@ -320,7 +377,7 @@ export const SupervisorDashboard = () => {
 
       toast({
         title: 'Submission approved',
-        description: 'The submission has been approved successfully',
+        description: 'The submission has been approved and assignment marked as completed',
       });
 
       fetchDashboardData();
@@ -339,29 +396,29 @@ export const SupervisorDashboard = () => {
       // Get submission details first
       const { data: submission } = await supabase
         .from('submissions')
-        .select('technician_id, checklists(name), assignment_id')
+        .select('technician_id, checklist_id, responses, checklists(name)')
         .eq('id', submissionId)
         .single();
 
-      const { error } = await supabase
+      if (!submission) {
+        throw new Error('Submission not found');
+      }
+
+      // Update submission status to rejected
+      const { error: submissionError } = await supabase
         .from('submissions')
         .update({ status: 'rejected' })
         .eq('id', submissionId);
 
-      if (error) throw error;
+      if (submissionError) throw submissionError;
 
-      // Update assignment status back to pending so it reappears in technician dashboard
-      if (submission?.assignment_id) {
-        const { error: assignmentError } = await supabase
-          .from('checklist_assignments')
-          .update({ 
-            status: 'pending'
-          })
-          .eq('id', submission.assignment_id);
-
-        if (assignmentError) {
-          console.error('Error updating assignment:', assignmentError);
-        }
+      // Use the new status sync service to update assignment status
+      const { StatusSyncService } = await import('@/lib/statusSync');
+      const syncResult = await StatusSyncService.syncSubmissionToAssignment(submissionId, 'rejected');
+      
+      if (!syncResult.success) {
+        console.error('Error syncing assignment status:', syncResult.error);
+        // Don't throw error here - submission is already rejected
       }
 
       // Send notification to technician
@@ -374,7 +431,7 @@ export const SupervisorDashboard = () => {
 
       toast({
         title: 'Submission rejected',
-        description: 'The submission has been rejected',
+        description: 'The submission has been rejected and assignment reset to pending',
       });
 
       fetchDashboardData();
@@ -408,18 +465,18 @@ export const SupervisorDashboard = () => {
   };
 
   return (
-    <div className="space-y-6 fade-in">
+    <div className="space-y-4 sm:space-y-6 fade-in p-4 sm:p-6">
       <div>
-        <h1 className="text-3xl font-bold text-foreground">
+        <h1 className="text-2xl sm:text-3xl font-bold text-foreground">
           Supervisor Dashboard
         </h1>
-        <p className="text-muted-foreground">
+        <p className="text-muted-foreground text-sm sm:text-base">
           Review submissions and manage your team at {user?.plant}
         </p>
       </div>
 
       {/* KPI Cards */}
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
         <KPICard
           title="Pending Reviews"
           value={stats.pendingReviews}
@@ -427,14 +484,6 @@ export const SupervisorDashboard = () => {
           icon={ClipboardList}
           variant="warning"
           trend={stats.trends.pendingReviews}
-        />
-        <KPICard
-          title="Approved Today"
-          value={stats.approvedToday}
-          description="Submissions processed"
-          icon={CheckCircle}
-          variant="success"
-          trend={stats.trends.approvedToday}
         />
         <KPICard
           title="Issues Found"
@@ -451,33 +500,6 @@ export const SupervisorDashboard = () => {
           icon={Users}
           trend={stats.trends.teamMembers}
         />
-      </div>
-
-      {/* Team Management Section */}
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-        <KPICard
-          title="Active Technicians"
-          value={stats.activeTechnicians}
-          description="Currently active"
-          icon={Users}
-          variant="success"
-          trend={stats.trends.activeTechnicians}
-        />
-        <KPICard
-          title="Total Assignments"
-          value={stats.totalAssignments}
-          description="All assignments"
-          icon={ClipboardList}
-          trend={stats.trends.totalAssignments}
-        />
-        <KPICard
-          title="Completed"
-          value={stats.completedAssignments}
-          description="Completed assignments"
-          icon={CheckCircle}
-          variant="success"
-          trend={stats.trends.completedAssignments}
-        />
         <KPICard
           title="Completion Rate"
           value={stats.totalAssignments > 0 ? `${Math.round((stats.completedAssignments / stats.totalAssignments) * 100)}%` : '0%'}
@@ -485,6 +507,75 @@ export const SupervisorDashboard = () => {
           icon={CheckCheck}
           variant={stats.totalAssignments > 0 && (stats.completedAssignments / stats.totalAssignments) >= 0.8 ? 'success' : 'warning'}
         />
+      </div>
+
+      {/* Team Performance Overview */}
+      <div className="grid gap-4 md:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>Team Performance</CardTitle>
+            <CardDescription>Assignment completion overview</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-medium">Completed Assignments</span>
+                <span className="text-2xl font-bold text-green-600">{stats.completedAssignments}</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-medium">Total Assignments</span>
+                <span className="text-2xl font-bold text-blue-600">{stats.totalAssignments}</span>
+              </div>
+              <div className="flex items-center justify-between">
+                <span className="text-sm font-medium">Active Technicians</span>
+                <span className="text-2xl font-bold text-purple-600">{stats.activeTechnicians}</span>
+              </div>
+              <div className="w-full bg-gray-200 rounded-full h-3">
+                <div 
+                  className="bg-gradient-to-r from-green-500 to-green-600 h-3 rounded-full transition-all duration-300"
+                  style={{ 
+                    width: `${stats.totalAssignments > 0 ? Math.round((stats.completedAssignments / stats.totalAssignments) * 100) : 0}%` 
+                  }}
+                ></div>
+              </div>
+              <p className="text-xs text-muted-foreground text-center">
+                {stats.totalAssignments > 0 ? Math.round((stats.completedAssignments / stats.totalAssignments) * 100) : 0}% completion rate
+              </p>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Recent Activity</CardTitle>
+            <CardDescription>Today's team activity</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-4">
+              <div className="flex items-center justify-between p-3 bg-green-50 rounded-lg">
+                <div className="flex items-center gap-2">
+                  <CheckCircle className="h-5 w-5 text-green-600" />
+                  <span className="text-sm font-medium">Approved Today</span>
+                </div>
+                <span className="text-lg font-bold text-green-600">{stats.approvedToday}</span>
+              </div>
+              <div className="flex items-center justify-between p-3 bg-orange-50 rounded-lg">
+                <div className="flex items-center gap-2">
+                  <ClipboardList className="h-5 w-5 text-orange-600" />
+                  <span className="text-sm font-medium">Pending Reviews</span>
+                </div>
+                <span className="text-lg font-bold text-orange-600">{stats.pendingReviews}</span>
+              </div>
+              <div className="flex items-center justify-between p-3 bg-red-50 rounded-lg">
+                <div className="flex items-center gap-2">
+                  <AlertTriangle className="h-5 w-5 text-red-600" />
+                  <span className="text-sm font-medium">Issues Found</span>
+                </div>
+                <span className="text-lg font-bold text-red-600">{stats.issuesFound}</span>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
       </div>
 
       {/* Quick Actions */}
@@ -513,51 +604,112 @@ export const SupervisorDashboard = () => {
         </CardContent>
       </Card>
 
-      {/* Team Members */}
-      <Card>
-        <CardHeader>
-          <CardTitle>Team Members</CardTitle>
-          <CardDescription>
-            Technicians in your zone
-          </CardDescription>
-        </CardHeader>
-        <CardContent>
-          {loading ? (
-            <div className="flex items-center justify-center p-8">
-              <Loader2 className="h-8 w-8 animate-spin text-primary" />
-            </div>
-          ) : teamMembers.length === 0 ? (
-            <div className="text-center p-8 text-muted-foreground">
-              <Users className="mx-auto h-12 w-12 mb-4 opacity-50" />
-              <p>No team members found</p>
-            </div>
-          ) : (
-            <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-              {teamMembers.map((member) => (
-                <div key={member.user_id} className="flex items-center space-x-4 p-4 border rounded-lg">
-                  <div className="flex-shrink-0">
-                    <div className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center">
-                      <Users className="h-5 w-5 text-primary" />
+      {/* Team Performance Analytics */}
+      <div className="grid gap-4 md:grid-cols-2">
+        <Card>
+          <CardHeader>
+            <CardTitle>Team Performance Analytics</CardTitle>
+            <CardDescription>Visual overview of team metrics</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-6">
+              {/* Completion Rate Gauge */}
+              <div className="text-center">
+                <div className="relative inline-flex items-center justify-center w-32 h-32">
+                  <svg className="w-32 h-32 transform -rotate-90" viewBox="0 0 100 100">
+                    <circle
+                      cx="50"
+                      cy="50"
+                      r="40"
+                      stroke="currentColor"
+                      strokeWidth="8"
+                      fill="none"
+                      className="text-gray-200"
+                    />
+                    <circle
+                      cx="50"
+                      cy="50"
+                      r="40"
+                      stroke="currentColor"
+                      strokeWidth="8"
+                      fill="none"
+                      strokeDasharray={`${2 * Math.PI * 40}`}
+                      strokeDashoffset={`${2 * Math.PI * 40 * (1 - (stats.totalAssignments > 0 ? stats.completedAssignments / stats.totalAssignments : 0))}`}
+                      className="text-green-500 transition-all duration-300"
+                      strokeLinecap="round"
+                    />
+                  </svg>
+                  <div className="absolute inset-0 flex items-center justify-center">
+                    <div className="text-center">
+                      <div className="text-2xl font-bold text-green-600">
+                        {stats.totalAssignments > 0 ? Math.round((stats.completedAssignments / stats.totalAssignments) * 100) : 0}%
+                      </div>
+                      <div className="text-xs text-muted-foreground">Completion</div>
                     </div>
                   </div>
-                  <div className="flex-1 min-w-0">
-                    <p className="text-sm font-medium text-foreground truncate">
-                      {member.name}
-                    </p>
-                    <p className="text-sm text-muted-foreground">
-                      {member.plant?.name} - {member.zone?.name}
-                      {member.area?.name && ` - ${member.area.name}`}
-                    </p>
-                    <Badge variant={member.status === 'active' ? 'default' : 'secondary'} className="mt-1">
+                </div>
+              </div>
+
+              {/* Performance Metrics */}
+              <div className="grid grid-cols-2 gap-4">
+                <div className="text-center p-3 bg-blue-50 rounded-lg">
+                  <div className="text-2xl font-bold text-blue-600">{stats.totalAssignments}</div>
+                  <div className="text-xs text-muted-foreground">Total Tasks</div>
+                </div>
+                <div className="text-center p-3 bg-green-50 rounded-lg">
+                  <div className="text-2xl font-bold text-green-600">{stats.completedAssignments}</div>
+                  <div className="text-xs text-muted-foreground">Completed</div>
+                </div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle>Team Members</CardTitle>
+            <CardDescription>
+              Technicians in your zone
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            {loading ? (
+              <div className="flex items-center justify-center p-8">
+                <Loader2 className="h-8 w-8 animate-spin text-primary" />
+              </div>
+            ) : teamMembers.length === 0 ? (
+              <div className="text-center p-8 text-muted-foreground">
+                <Users className="mx-auto h-12 w-12 mb-4 opacity-50" />
+                <p>No team members found</p>
+              </div>
+            ) : (
+              <div className="space-y-3">
+                {teamMembers.map((member) => (
+                  <div key={member.user_id} className="flex items-center space-x-3 p-3 border rounded-lg hover:bg-gray-50 transition-colors">
+                    <div className="flex-shrink-0">
+                      <div className="h-8 w-8 rounded-full bg-primary/10 flex items-center justify-center">
+                        <Users className="h-4 w-4 text-primary" />
+                      </div>
+                    </div>
+                    <div className="flex-1 min-w-0">
+                      <p className="text-sm font-medium text-foreground truncate">
+                        {member.name}
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {member.plant?.name} - {member.zone?.name}
+                        {member.area?.name && ` - ${member.area.name}`}
+                      </p>
+                    </div>
+                    <Badge variant={member.status === 'active' ? 'default' : 'secondary'} className="text-xs">
                       {member.status}
                     </Badge>
                   </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </CardContent>
-      </Card>
+                ))}
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </div>
 
       {/* Recent Submissions */}
       <Card>

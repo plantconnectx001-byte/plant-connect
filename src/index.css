@@ -47,7 +47,7 @@ All colors MUST be HSL.
     --input: 220 13% 91%;
     --ring: 125 52% 42%;
 
-    --radius: 0.5rem;
+    --radius: 0.75rem;
 
     --sidebar-background: 0 0% 100%;
 
@@ -134,11 +134,11 @@ All colors MUST be HSL.
   }
 
   .kpi-card {
-    @apply bg-card border border-border rounded-lg p-6 shadow-sm hover:shadow-md transition-shadow;
+    @apply bg-card border border-border/60 rounded-2xl p-6 shadow-soft hover:shadow-soft-md transition-all duration-300;
   }
 
   .data-table {
-    @apply w-full border-collapse bg-card rounded-lg border border-border overflow-hidden;
+    @apply w-full border-collapse bg-card rounded-2xl border border-border/60 overflow-hidden shadow-soft;
   }
 
   .data-table th {
@@ -154,7 +154,7 @@ All colors MUST be HSL.
   }
 
   .sidebar-nav-item {
-    @apply flex items-center gap-3 px-3 py-2 rounded-md text-sm font-medium transition-colors hover:bg-accent hover:text-accent-foreground;
+    @apply flex items-center gap-3 px-3 py-2 rounded-xl text-sm font-medium transition-all duration-200 hover:bg-accent hover:text-accent-foreground;
   }
 
   .sidebar-nav-item.active {
@@ -163,7 +163,7 @@ All colors MUST be HSL.
 
   /* Form Styles */
   .form-section {
-    @apply space-y-4 p-6 bg-card border border-border rounded-lg;
+    @apply space-y-4 p-6 bg-card border border-border/60 rounded-2xl shadow-soft;
   }
 
   .form-section-title {
@@ -172,11 +172,11 @@ All colors MUST be HSL.
 
   /* Plant Operations Specific Components */
   .checklist-item {
-    @apply flex items-center justify-between p-4 bg-card border border-border rounded-lg hover:shadow-sm transition-shadow;
+    @apply flex items-center justify-between p-4 bg-card border border-border/60 rounded-2xl hover:shadow-soft-md transition-all duration-200;
   }
 
   .issue-badge {
-    @apply inline-flex items-center gap-1 px-2 py-1 text-xs font-medium rounded-full;
+    @apply inline-flex items-center gap-1 px-3 py-1.5 text-xs font-medium rounded-full;
   }
 
   .issue-badge.high {

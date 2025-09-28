@@ -85,25 +85,25 @@ const Index = () => {
           backgroundPosition: 'center',
         }}
       >
-        <div className="container mx-auto px-4 py-24">
+        <div className="container mx-auto px-4 py-12 sm:py-24">
           <div className="max-w-4xl mx-auto text-center">
             <div className="flex justify-center mb-6">
-              <div className="flex items-center gap-3 px-6 py-3 bg-white/10 backdrop-blur-sm rounded-lg border border-white/20">
-                <Leaf className="h-10 w-10 text-white" />
-                <span className="text-2xl font-bold">Plant Connect</span>
+              <div className="flex items-center gap-3 px-4 sm:px-6 py-3 bg-white/10 backdrop-blur-sm rounded-lg border border-white/20">
+                <Leaf className="h-8 w-8 sm:h-10 sm:w-10 text-white" />
+                <span className="text-xl sm:text-2xl font-bold">Plant Connect</span>
               </div>
             </div>
-            <h1 className="text-4xl font-bold tracking-tight text-white mb-4">
+            <h1 className="text-3xl sm:text-4xl font-bold tracking-tight text-white mb-4">
               Plant Connect
             </h1>
-            <p className="text-xl text-white/90 mb-8">
+            <p className="text-lg sm:text-xl text-white/90 mb-6 sm:mb-8">
               Connect your plant operations with digital checklists, real-time monitoring, and comprehensive reporting.
             </p>
-            <div className="flex justify-center gap-4">
-              <Button size="lg" className="bg-white text-primary hover:bg-white/90">
+            <div className="flex flex-col sm:flex-row justify-center gap-4">
+              <Button size="lg" className="bg-white text-primary hover:bg-white/90 w-full sm:w-auto">
                 <a href="/auth">Get Started</a>
               </Button>
-              <Button size="lg" variant="outline" className="border-white/30 text-white hover:bg-white/10">
+              <Button size="lg" variant="outline" className="border-white/30 text-white hover:bg-white/10 w-full sm:w-auto">
                 Learn More
               </Button>
             </div>
@@ -112,16 +112,16 @@ const Index = () => {
       </div>
 
       {/* Features Section */}
-      <div className="py-24 bg-background">
+      <div className="py-12 sm:py-24 bg-background">
         <div className="container mx-auto px-4">
-          <div className="text-center mb-16">
-            <h2 className="text-3xl font-bold mb-4">Comprehensive Plant Operations Management</h2>
-            <p className="text-xl text-muted-foreground max-w-3xl mx-auto">
+          <div className="text-center mb-12 sm:mb-16">
+            <h2 className="text-2xl sm:text-3xl font-bold mb-4">Comprehensive Plant Operations Management</h2>
+            <p className="text-lg sm:text-xl text-muted-foreground max-w-3xl mx-auto">
               Digitize your plant operations with our comprehensive platform designed for industrial environments.
             </p>
           </div>
 
-          <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-3 max-w-6xl mx-auto">
+          <div className="grid gap-6 sm:gap-8 grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 max-w-6xl mx-auto">
             {features.map((feature, index) => (
               <Card key={index} className="border border-border hover:shadow-lg transition-shadow">
                 <CardHeader>

@@ -547,7 +547,17 @@ export const ChecklistAssignments = () => {
           code: error.code
         });
         console.error('Full error object:', error);
-        throw error;
+        
+        // Handle duplicate key error gracefully
+        if (error.code === '23505') { // Unique constraint violation
+          toast({
+            title: 'Some assignments already exist',
+            description: 'Some users already have assignments for this checklist. Only new assignments were created.',
+            variant: 'destructive'
+          });
+        } else {
+          throw error;
+        }
       }
 
       // Note: Recurring assignments will be handled in a future update
@@ -609,6 +619,18 @@ export const ChecklistAssignments = () => {
         .eq('id', assignmentId);
 
       if (error) throw error;
+
+      // Use the new status sync service to sync with submissions
+      const { StatusSyncService } = await import('@/lib/statusSync');
+      const syncResult = await StatusSyncService.syncAssignmentToSubmission(
+        assignmentId, 
+        newStatus as 'active' | 'completed' | 'pending' | 'in_progress'
+      );
+      
+      if (!syncResult.success) {
+        console.error('Error syncing submission status:', syncResult.error);
+        // Don't throw error here - assignment is already updated
+      }
 
       toast({
         title: 'Success',
@@ -708,12 +730,12 @@ export const ChecklistAssignments = () => {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6 p-4 sm:p-6">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold">Checklist Assignments</h1>
-          <p className="text-muted-foreground">
+          <h1 className="text-2xl sm:text-3xl font-bold">Checklist Assignments</h1>
+          <p className="text-muted-foreground text-sm sm:text-base">
             {user?.role === 'admin' ? 'Assign checklists to supervisors' : 
              user?.role === 'supervisor' ? 'Assign checklists to technicians' : 
              'View checklist assignments'}
@@ -722,7 +744,7 @@ export const ChecklistAssignments = () => {
         {(user?.role === 'admin' || user?.role === 'supervisor') && (
           <Dialog open={isAssignOpen} onOpenChange={setIsAssignOpen}>
             <DialogTrigger asChild>
-              <Button className="rounded-xl">
+              <Button className="rounded-xl w-full sm:w-auto">
                 <UserPlus className="h-4 w-4 mr-2" />
                 Assign Checklist
               </Button>
@@ -1037,34 +1059,33 @@ export const ChecklistAssignments = () => {
                                   </Button>
                                 )}
                                 {assignment.status === 'completed' && (
-                                  <Button
-                                    size="sm"
-                                    variant="outline"
-                                    onClick={() => updateAssignmentStatus(assignment.id, 'active')}
-                                    className="text-xs h-7"
-                                  >
-                                    <XCircle className="h-3 w-3" />
-                                    <span className="hidden sm:inline ml-1">Reopen</span>
-                                  </Button>
+                                  <div className="text-xs text-muted-foreground">
+                                    <CheckCircle className="h-3 w-3 inline mr-1" />
+                                    Completed
+                                  </div>
                                 )}
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  onClick={() => openEditAssignment(assignment)}
-                                  className="text-xs h-7"
-                                >
-                                  <Edit className="h-3 w-3" />
-                                  <span className="hidden sm:inline ml-1">Edit</span>
-                                </Button>
-                                <Button
-                                  size="sm"
-                                  variant="outline"
-                                  onClick={() => deleteAssignment(assignment.id)}
-                                  className="text-xs h-7"
-                                >
-                                  <Trash2 className="h-3 w-3" />
-                                  <span className="hidden sm:inline ml-1">Delete</span>
-                                </Button>
+                                {assignment.status !== 'completed' && (
+                                  <>
+                                    <Button
+                                      size="sm"
+                                      variant="outline"
+                                      onClick={() => openEditAssignment(assignment)}
+                                      className="text-xs h-7"
+                                    >
+                                      <Edit className="h-3 w-3" />
+                                      <span className="hidden sm:inline ml-1">Edit</span>
+                                    </Button>
+                                    <Button
+                                      size="sm"
+                                      variant="outline"
+                                      onClick={() => deleteAssignment(assignment.id)}
+                                      className="text-xs h-7"
+                                    >
+                                      <Trash2 className="h-3 w-3" />
+                                      <span className="hidden sm:inline ml-1">Delete</span>
+                                    </Button>
+                                  </>
+                                )}
                               </div>
                             </TableCell>
                           </TableRow>
@@ -1221,7 +1242,7 @@ export const ChecklistAssignments = () => {
                             {assignment.status === 'active' && (
                               <Button
                                 size="sm"
-                                variant="outline"
+                                variant="success"
                                 onClick={() => updateAssignmentStatus(assignment.id, 'completed')}
                                 className="text-xs h-7"
                               >
@@ -1230,34 +1251,33 @@ export const ChecklistAssignments = () => {
                               </Button>
                             )}
                             {assignment.status === 'completed' && (
-                              <Button
-                                size="sm"
-                                variant="outline"
-                                onClick={() => updateAssignmentStatus(assignment.id, 'active')}
-                                className="text-xs h-7"
-                              >
-                                <XCircle className="h-3 w-3" />
-                                <span className="hidden sm:inline ml-1">Reopen</span>
-                              </Button>
+                              <div className="text-xs text-muted-foreground">
+                                <CheckCircle className="h-3 w-3 inline mr-1" />
+                                Completed
+                              </div>
                             )}
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => openEditAssignment(assignment)}
-                              className="text-xs h-7"
-                            >
-                              <Edit className="h-3 w-3" />
-                              <span className="hidden sm:inline ml-1">Edit</span>
-                            </Button>
-                            <Button
-                              size="sm"
-                              variant="outline"
-                              onClick={() => deleteAssignment(assignment.id)}
-                              className="text-xs h-7"
-                            >
-                              <Trash2 className="h-3 w-3" />
-                              <span className="hidden sm:inline ml-1">Delete</span>
-                            </Button>
+                            {assignment.status !== 'completed' && (
+                              <>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => openEditAssignment(assignment)}
+                                  className="text-xs h-7"
+                                >
+                                  <Edit className="h-3 w-3" />
+                                  <span className="hidden sm:inline ml-1">Edit</span>
+                                </Button>
+                                <Button
+                                  size="sm"
+                                  variant="outline"
+                                  onClick={() => deleteAssignment(assignment.id)}
+                                  className="text-xs h-7"
+                                >
+                                  <Trash2 className="h-3 w-3" />
+                                  <span className="hidden sm:inline ml-1">Delete</span>
+                                </Button>
+                              </>
+                            )}
                           </div>
                         </TableCell>
                       </TableRow>

@@ -26,6 +26,8 @@ import { toast } from '@/hooks/use-toast';
 
 interface SubmissionData {
   id: string;
+  checklist_id: string;
+  technician_id: string;
   checklist_name: string;
   plant_name: string;
   zone_name: string;
@@ -125,10 +127,12 @@ export const SubmissionPreview = () => {
       
       setSubmission({
         id: submissionData.id,
+        checklist_id: submissionData.checklist_id,
+        technician_id: submissionData.technician_id,
         checklist_name: checklistData.name || 'Unknown Checklist',
         plant_name: checklistData.plants?.name || 'Unknown Plant',
         zone_name: checklistData.zones?.name || 'All Zones',
-        area_name: checklistData.areas?.name || 'All Areas',
+        area_name: (checklistData.areas as any)?.name || 'All Areas',
         shift: 'All Shifts', // Default shift
         technician_name: technicianProfile?.name || 'Unknown Technician',
         assigned_date: submissionData.submitted_at, // Use submitted_at for now
@@ -141,8 +145,8 @@ export const SubmissionPreview = () => {
           equipment: responses?.equipment || {}
         },
         issues: issuesData || [],
-        general_questions: checklistData.general_questions || [],
-        equipment_questions: checklistData.equipment_questions || []
+        general_questions: (checklistData.general_questions as any) || [],
+        equipment_questions: (checklistData.equipment_questions as any) || []
       });
 
     } catch (error) {
@@ -167,17 +171,13 @@ export const SubmissionPreview = () => {
 
       if (submissionError) throw submissionError;
 
-      // Update assignment status to completed
-      const { error: assignmentError } = await supabase
-        .from('checklist_assignments')
-        .update({ 
-          status: 'completed',
-          completed_at: new Date().toISOString()
-        })
-        .eq('id', submission?.assignment_id); // Use assignment_id to update the correct assignment
-
-      if (assignmentError) {
-        console.error('Error updating assignment:', assignmentError);
+      // Use the new status sync service to update assignment status
+      const { StatusSyncService } = await import('@/lib/statusSync');
+      const syncResult = await StatusSyncService.syncSubmissionToAssignment(id!, 'approved');
+      
+      if (!syncResult.success) {
+        console.error('Error syncing assignment status:', syncResult.error);
+        // Don't throw error here - submission is already approved
       }
 
       toast({
@@ -206,16 +206,13 @@ export const SubmissionPreview = () => {
 
       if (submissionError) throw submissionError;
 
-      // Update assignment status back to pending so it reappears in technician dashboard
-      const { error: assignmentError } = await supabase
-        .from('checklist_assignments')
-        .update({ 
-          status: 'pending'
-        })
-        .eq('id', submission?.assignment_id);
-
-      if (assignmentError) {
-        console.error('Error updating assignment:', assignmentError);
+      // Use the new status sync service to update assignment status
+      const { StatusSyncService } = await import('@/lib/statusSync');
+      const syncResult = await StatusSyncService.syncSubmissionToAssignment(id!, 'rejected');
+      
+      if (!syncResult.success) {
+        console.error('Error syncing assignment status:', syncResult.error);
+        // Don't throw error here - submission is already rejected
       }
 
       toast({
@@ -234,70 +231,95 @@ export const SubmissionPreview = () => {
     }
   };
 
-  const handleMarkResolved = async (issueId: string) => {
+  const handleMarkResolved = async (questionId: string) => {
     try {
-      const { error } = await supabase
-        .from('issues')
-        .update({ status: 'resolved' })
-        .eq('id', issueId);
+      // Update the response status from "Not OK" to "OK" in the submission
+      const currentResponses = submission?.responses || {};
+      
+      // Check if this is a general question or equipment question
+      const isGeneralQuestion = submission?.general_questions?.some(q => q.id === questionId);
+      const isEquipmentQuestion = submission?.equipment_questions?.some(q => q.id === questionId);
+      
+      let updatedResponses = { ...currentResponses };
+      
+      if (isGeneralQuestion) {
+        // For general questions, update the direct response
+        updatedResponses = {
+          ...currentResponses,
+          general: {
+            ...currentResponses.general,
+            [questionId]: true // Change from false (Not OK) to true (OK)
+          }
+        };
+      } else if (isEquipmentQuestion) {
+        // For equipment questions, update the status field
+        updatedResponses = {
+          ...currentResponses,
+          general: {
+            ...currentResponses.general,
+            [`${questionId}_status`]: true // Change from false (Not OK) to true (OK)
+          }
+        };
+      }
 
-      if (error) throw error;
+      const { error: submissionError } = await supabase
+        .from('submissions')
+        .update({ 
+          responses: updatedResponses,
+          updated_at: new Date().toISOString()
+        })
+        .eq('id', id);
+
+      if (submissionError) throw submissionError;
+
+      // Find and update the related issue status
+      // Look for issues related to this submission and question
+      const { data: relatedIssues } = await supabase
+        .from('issues')
+        .select('id, title')
+        .eq('submission_id', id)
+        .in('status', ['open', 'in_progress']); // Only update open or in-progress issues
+
+      // Find the issue that matches this question (could be by title or description)
+      const relatedIssue = relatedIssues?.find(issue => 
+        issue.title.includes(questionId) || 
+        issue.title.includes('General') || 
+        issue.title.includes('Equipment')
+      );
+
+      if (relatedIssue) {
+        const { error: issueError } = await supabase
+          .from('issues')
+          .update({ 
+            status: 'resolved',
+            resolved_at: new Date().toISOString(),
+            updated_at: new Date().toISOString()
+          })
+          .eq('id', relatedIssue.id);
+
+        if (issueError) {
+          console.error('Error updating issue status:', issueError);
+          // Don't throw error here - submission is already updated
+        }
+      }
 
       toast({
-        title: 'Issue Marked as Resolved',
-        description: 'The issue has been marked as resolved',
+        title: 'Response Marked as Resolved',
+        description: 'The response has been changed from Not OK to OK and related issue has been resolved',
       });
 
       // Refresh the data
       fetchSubmission();
     } catch (error) {
-      console.error('Error marking issue as resolved:', error);
+      console.error('Error marking response as resolved:', error);
       toast({
         title: 'Error',
-        description: 'Failed to mark issue as resolved',
+        description: 'Failed to mark response as resolved',
         variant: 'destructive',
       });
     }
   };
 
-  const handleMarkComplete = async () => {
-    try {
-      // Update submission status
-      const { error: submissionError } = await supabase
-        .from('submissions')
-        .update({ status: 'approved' })
-        .eq('id', id);
-
-      if (submissionError) throw submissionError;
-
-      // Update assignment status to completed
-      const { error: assignmentError } = await supabase
-        .from('checklist_assignments')
-        .update({ 
-          status: 'completed',
-          completed_at: new Date().toISOString()
-        })
-        .eq('checklist_id', submission?.checklist_name);
-
-      if (assignmentError) {
-        console.error('Error updating assignment:', assignmentError);
-      }
-
-      toast({
-        title: 'Submission Marked as Complete',
-        description: 'The checklist submission has been marked as complete',
-      });
-
-      navigate('/submissions');
-    } catch (error) {
-      console.error('Error marking submission as complete:', error);
-      toast({
-        title: 'Error',
-        description: 'Failed to mark submission as complete',
-        variant: 'destructive',
-      });
-    }
-  };
 
   const getResponseStatus = (value: any) => {
     if (value === true) return { text: 'OK', color: 'text-green-600' };
@@ -506,17 +528,6 @@ export const SubmissionPreview = () => {
             </>
           )}
           
-          {/* Mark Complete for Supervisors */}
-          {user?.role === 'supervisor' && submission.status === 'approved' && (
-            <Button 
-              size="sm" 
-              className="bg-blue-600 hover:bg-blue-700"
-              onClick={handleMarkComplete}
-            >
-              <CheckCircle className="h-4 w-4 mr-2" />
-              Mark Complete
-            </Button>
-          )}
           
           <Button variant="outline" size="sm" onClick={() => navigate('/submissions')}>
             <ArrowLeft className="h-4 w-4 mr-2" />

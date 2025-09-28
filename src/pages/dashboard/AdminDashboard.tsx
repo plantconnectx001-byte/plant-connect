@@ -379,24 +379,24 @@ export const AdminDashboard = () => {
   };
 
   return (
-    <div className="space-y-6 fade-in">
-      <div className="flex items-start justify-between gap-4">
+    <div className="space-y-4 sm:space-y-6 fade-in p-4 sm:p-6">
+      <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold text-foreground">Admin Dashboard</h1>
-          <p className="text-muted-foreground">Updated today at 10:32 AM</p>
+          <h1 className="text-2xl sm:text-3xl font-bold text-foreground">Admin Dashboard</h1>
+          <p className="text-muted-foreground text-sm sm:text-base">Updated today at 10:32 AM</p>
         </div>
-        <div className="flex items-center gap-2">
-          <Button onClick={() => navigate('/users')} className="rounded-xl">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+          <Button onClick={() => navigate('/users')} className="rounded-xl w-full sm:w-auto">
             Create User
           </Button>
-          <Button variant="outline" onClick={() => navigate('/checklist-library')} className="rounded-xl">
+          <Button variant="outline" onClick={() => navigate('/checklist-library')} className="rounded-xl w-full sm:w-auto">
             Create Checklist template
           </Button>
         </div>
       </div>
 
       {/* KPI Cards */}
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">
         <KPICard
           title="Active Users"
           value={stats.activeUsers}
@@ -431,7 +431,7 @@ export const AdminDashboard = () => {
         />
       </div>
 
-      <div className="grid gap-6 md:grid-cols-2">
+      <div className="grid gap-6 grid-cols-1 lg:grid-cols-2">
         {/* Issues by Time (Line) */}
         <Card className="rounded-2xl shadow-sm">
           <CardHeader>

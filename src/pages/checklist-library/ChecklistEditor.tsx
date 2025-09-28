@@ -321,15 +321,15 @@ export const ChecklistEditor = () => {
   if (!user || user.role !== 'admin') return null;
 
   return (
-    <div className="space-y-6 max-w-6xl mx-auto px-4 sm:px-6 lg:px-8">
-      <div className="flex items-center justify-between">
+    <div className="space-y-4 sm:space-y-6 max-w-6xl mx-auto p-4 sm:p-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h1 className="text-3xl font-bold">{id ? 'Edit Checklist' : 'Create Checklist'}</h1>
-          <p className="text-muted-foreground">Define checkpoints, general questions, and equipment checks</p>
+          <h1 className="text-2xl sm:text-3xl font-bold">{id ? 'Edit Checklist' : 'Create Checklist'}</h1>
+          <p className="text-muted-foreground text-sm sm:text-base">Define checkpoints, general questions, and equipment checks</p>
         </div>
-        <div className="flex gap-2">
-          <Button variant="outline" className="rounded-xl" onClick={() => navigate('/checklist-library')}>Discard Changes</Button>
-          <Button className="rounded-xl" onClick={save} disabled={saving}><Save className="h-4 w-4 mr-2" />{saving ? 'Saving...' : 'Save Changes'}</Button>
+        <div className="flex flex-col sm:flex-row gap-2">
+          <Button variant="outline" className="rounded-xl w-full sm:w-auto" onClick={() => navigate('/checklist-library')}>Discard Changes</Button>
+          <Button className="rounded-xl w-full sm:w-auto" onClick={save} disabled={saving}><Save className="h-4 w-4 mr-2" />{saving ? 'Saving...' : 'Save Changes'}</Button>
         </div>
       </div>
 
@@ -460,7 +460,7 @@ export const ChecklistEditor = () => {
                     <SelectValue placeholder="Select equipment" />
                   </SelectTrigger>
                   <SelectContent>
-                    {selectedEquipment.map((eq) => (
+                    {selectedEquipmentIds.map((eq) => (
                       <SelectItem key={eq} value={eq}>
                         {eq}
                       </SelectItem>

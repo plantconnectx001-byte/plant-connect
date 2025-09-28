@@ -496,7 +496,7 @@ export const ActivityLogbook = () => {
               <p className="text-muted-foreground mb-4">No activities found</p>
               <Dialog open={addActivityOpen} onOpenChange={setAddActivityOpen}>
                 <DialogTrigger asChild>
-                  <Button className="bg-green-600 hover:bg-green-700">
+                  <Button variant="success">
                     <Plus className="h-4 w-4 mr-2" />
                     Add Your First Activity
                   </Button>
@@ -540,7 +540,8 @@ export const ActivityLogbook = () => {
                     <div className="flex gap-2">
                       <Button 
                         onClick={handleAddActivity}
-                        className="flex-1 bg-green-600 hover:bg-green-700"
+                        variant="success"
+                        className="flex-1"
                       >
                         Add Activity
                       </Button>
@@ -661,7 +662,7 @@ export const ActivityLogbook = () => {
                     <div className="mt-6">
                       <Dialog open={addActivityOpen} onOpenChange={setAddActivityOpen}>
                         <DialogTrigger asChild>
-                          <Button className="w-full bg-green-600 hover:bg-green-700">
+                          <Button variant="success" className="w-full">
                             <Plus className="h-4 w-4 mr-2" />
                             Add Activity
                           </Button>

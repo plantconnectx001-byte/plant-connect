@@ -208,58 +208,10 @@ export const ChecklistForm: React.FC<ChecklistFormProps> = ({ checklistId: propC
           ];
         }
 
-        if (!Array.isArray(equipmentQuestions) || equipmentQuestions.length === 0) {
-          equipmentQuestions = [
-            {
-              id: '2704792c-3bce-4cc3-ba85-7ea411ae83b8',
-              type: 'numeric',
-              unit: 'bar',
-              equipment: 'Boiler',
-              parameter: 'Level'
-            },
-            {
-              id: '59af49e2-d662-4759-bb99-c5050f0ddfac',
-              type: 'numeric',
-              unit: 'bar',
-              equipment: 'Boiler',
-              parameter: 'Pressure'
-            },
-            {
-              id: '6232b44a-40ed-4093-b3a2-62da159fc2a1',
-              type: 'numeric',
-              unit: 'kW',
-              equipment: 'Boiler',
-              parameter: 'Temperature'
-            },
-            {
-              id: '16a45359-829c-4352-846e-d981f34bcc40',
-              type: 'select',
-              unit: '',
-              equipment: 'Boiler',
-              parameter: 'Leaks'
-            },
-            {
-              id: '8e8728af-1438-4b7c-bfc3-3f42aab24b93',
-              type: 'numeric',
-              unit: 'bar',
-              equipment: 'Driller',
-              parameter: 'Level'
-            },
-            {
-              id: '4af3cebe-9491-470f-89ef-1b97081909f6',
-              type: 'numeric',
-              unit: 'bar',
-              equipment: 'Driller',
-              parameter: 'Pressure'
-            },
-            {
-              id: '012787bc-7f94-43c4-a284-9fde06035509',
-              type: 'numeric',
-              unit: 'bar',
-              equipment: 'Grinder',
-              parameter: 'Level'
-            }
-          ];
+        // Only create sample equipment questions if the checklist is completely new and has no questions at all
+        // If the checklist was intentionally created with 0 equipment questions, respect that
+        if (!Array.isArray(equipmentQuestions)) {
+          equipmentQuestions = [];
         }
 
         setChecklist({
@@ -479,7 +431,8 @@ export const ChecklistForm: React.FC<ChecklistFormProps> = ({ checklistId: propC
           general: responses,
           equipment: equipmentValues,
           remarks: remarks,
-          current_page: currentPage
+          current_page: currentPage,
+          assignment_id: assignmentId // Store assignment ID in responses for tracking
         }
       };
 
@@ -585,17 +538,19 @@ export const ChecklistForm: React.FC<ChecklistFormProps> = ({ checklistId: propC
       }
     });
 
-    // Check that all equipment questions have values AND status
-    checklist.equipment_questions.forEach((question: any) => {
-      const hasValue = equipmentValues[question.id] && equipmentValues[question.id].trim() !== '';
-      const hasStatus = responses[`${question.id}_status`] !== undefined;
-      
-      if (!hasValue) {
-        validationErrors.push(`Equipment: ${question.parameter} value is required`);
-      } else if (!hasStatus) {
-        validationErrors.push(`Equipment: ${question.parameter} status (OK/Not OK) is required`);
-      }
-    });
+    // Check that all equipment questions have values AND status (only if there are equipment questions)
+    if (checklist.equipment_questions.length > 0) {
+      checklist.equipment_questions.forEach((question: any) => {
+        const hasValue = equipmentValues[question.id] && equipmentValues[question.id].trim() !== '';
+        const hasStatus = responses[`${question.id}_status`] !== undefined;
+        
+        if (!hasValue) {
+          validationErrors.push(`Equipment: ${question.parameter} value is required`);
+        } else if (!hasStatus) {
+          validationErrors.push(`Equipment: ${question.parameter} status (OK/Not OK) is required`);
+        }
+      });
+    }
     
     // Check Not OK responses have comments and images (only for general questions)
     Object.entries(responses).forEach(([questionId, value]) => {
@@ -676,7 +631,8 @@ export const ChecklistForm: React.FC<ChecklistFormProps> = ({ checklistId: propC
             equipment: equipmentValues,
             remarks: remarks,
             current_page: currentPage,
-            isDraft: false
+            isDraft: false,
+            assignment_id: assignmentId // Store assignment ID in responses for tracking
           },
           submitted_at: new Date().toISOString(),
           sync_status: 'synced'
@@ -966,166 +922,179 @@ export const ChecklistForm: React.FC<ChecklistFormProps> = ({ checklistId: propC
               </div>
         </CardHeader>
         <CardContent className="space-y-6">
-              <Accordion type="multiple" className="w-full">
-                {Object.entries(groupedEquipment).map(([category, questions]: [string, any[]]) => (
-                  <AccordionItem key={category} value={category} className="border rounded-xl mb-4">
-                    <AccordionTrigger className="px-6 py-4 hover:no-underline">
-                      <div className="flex items-center gap-3">
-                        <Badge variant="outline" className="text-sm">
-                          {category}
-                        </Badge>
-                        <span className="text-lg font-medium">
-                          {category} Equipment ({questions.length} items)
+              {checklist.equipment_questions.length === 0 ? (
+                <div className="text-center py-12">
+                  <div className="text-muted-foreground mb-4">
+                    <CheckCircle className="h-12 w-12 mx-auto mb-4 text-green-500" />
+                    <h3 className="text-lg font-semibold mb-2">No Equipment Questions</h3>
+                    <p className="text-sm">
+                      This checklist doesn't have any equipment-specific questions. 
+                      You can proceed to the next section.
+                    </p>
+                  </div>
+                </div>
+              ) : (
+                <Accordion type="multiple" className="w-full">
+                  {Object.entries(groupedEquipment).map(([category, questions]: [string, any[]]) => (
+                    <AccordionItem key={category} value={category} className="border rounded-xl mb-4">
+                      <AccordionTrigger className="px-6 py-4 hover:no-underline">
+                        <div className="flex items-center gap-3">
+                          <Badge variant="outline" className="text-sm">
+                            {category}
+                          </Badge>
+                          <span className="text-lg font-medium">
+                            {category} Equipment ({questions.length} items)
+                          </span>
+                </div>
+                      </AccordionTrigger>
+                      <AccordionContent className="px-6 pb-6">
+                        <div className="space-y-6">
+                          {questions.map((question: any, index: number) => (
+                            <div key={question.id} className="space-y-4 p-4 border border-gray-200 rounded-xl">
+              <div>
+                <Label className="text-base font-semibold">
+                  {question.parameter}
+                  {question.unit && ` (${question.unit})`}
+                  </Label>
+                <p className="text-sm text-muted-foreground mt-1">
+                  {question.equipment} - {question.parameter}
+                </p>
+                        </div>
+                              
+                              <div className="space-y-4">
+                                {question.type === 'numeric' ? (
+                                  <div className="flex items-center gap-2">
+                      <Input
+                        type="number"
+                                      placeholder={`Enter ${question.parameter.toLowerCase()} value`}
+                                      value={equipmentValues[question.id] || ''}
+                                      onChange={(e) => handleEquipmentValueChange(question.id, e.target.value)}
+                                      className="text-sm flex-1 rounded-xl"
+                                    />
+                                    {question.unit && (
+                        <span className="text-sm text-muted-foreground whitespace-nowrap">
+                                        {question.unit}
                         </span>
-              </div>
-                    </AccordionTrigger>
-                    <AccordionContent className="px-6 pb-6">
-                      <div className="space-y-6">
-                        {questions.map((question: any, index: number) => (
-                          <div key={question.id} className="space-y-4 p-4 border border-gray-200 rounded-xl">
-            <div>
-              <Label className="text-base font-semibold">
-                {question.parameter}
-                {question.unit && ` (${question.unit})`}
-                </Label>
-              <p className="text-sm text-muted-foreground mt-1">
-                {question.equipment} - {question.parameter}
-              </p>
-                      </div>
-                            
-                            <div className="space-y-4">
-                              {question.type === 'numeric' ? (
-                                <div className="flex items-center gap-2">
-                    <Input
-                      type="number"
+                      )}
+                    </div>
+                                ) : question.type === 'select' ? (
+                                  <Select
+                                    value={equipmentValues[question.id] || ''}
+                                    onValueChange={(value) => handleEquipmentValueChange(question.id, value)}
+                                  >
+                                    <SelectTrigger className="text-sm rounded-xl">
+                                      <SelectValue placeholder={`Select ${question.parameter.toLowerCase()}`} />
+                                    </SelectTrigger>
+                                    <SelectContent>
+                                      <SelectItem value="normal">Normal</SelectItem>
+                                      <SelectItem value="warning">Warning</SelectItem>
+                                      <SelectItem value="critical">Critical</SelectItem>
+                                      <SelectItem value="good">Good</SelectItem>
+                                      <SelectItem value="poor">Poor</SelectItem>
+                                    </SelectContent>
+                                  </Select>
+                                ) : (
+                                  <Input
                                     placeholder={`Enter ${question.parameter.toLowerCase()} value`}
                                     value={equipmentValues[question.id] || ''}
                                     onChange={(e) => handleEquipmentValueChange(question.id, e.target.value)}
-                                    className="text-sm flex-1 rounded-xl"
+                                    className="text-sm rounded-xl"
                                   />
-                                  {question.unit && (
-                      <span className="text-sm text-muted-foreground whitespace-nowrap">
-                                      {question.unit}
-                      </span>
-                    )}
-                  </div>
-                              ) : question.type === 'select' ? (
-                                <Select
-                                  value={equipmentValues[question.id] || ''}
-                                  onValueChange={(value) => handleEquipmentValueChange(question.id, value)}
-                                >
-                                  <SelectTrigger className="text-sm rounded-xl">
-                                    <SelectValue placeholder={`Select ${question.parameter.toLowerCase()}`} />
-                                  </SelectTrigger>
-                                  <SelectContent>
-                                    <SelectItem value="normal">Normal</SelectItem>
-                                    <SelectItem value="warning">Warning</SelectItem>
-                                    <SelectItem value="critical">Critical</SelectItem>
-                                    <SelectItem value="good">Good</SelectItem>
-                                    <SelectItem value="poor">Poor</SelectItem>
-                                  </SelectContent>
-                                </Select>
-                              ) : (
-                                <Input
-                                  placeholder={`Enter ${question.parameter.toLowerCase()} value`}
-                                  value={equipmentValues[question.id] || ''}
-                                  onChange={(e) => handleEquipmentValueChange(question.id, e.target.value)}
-                                  className="text-sm rounded-xl"
-                                />
-                              )}
-                              
-                              {/* Only show OK/Not OK toggles if a value has been entered */}
-                              {equipmentValues[question.id] && equipmentValues[question.id].trim() !== '' && (
-                                <div className="flex gap-4">
-                                  <Button
-                                    variant={responses[`${question.id}_status`] === true ? 'default' : 'outline'}
-                                    size="lg"
-                                    className={`flex-1 h-16 text-base rounded-xl ${
-                                      responses[`${question.id}_status`] === true 
-                                        ? 'bg-green-100 text-green-800 border-green-300' 
-                                        : 'hover:bg-green-50 hover:text-green-800'
-                                    }`}
-                                    onClick={() => handleResponseChange(`${question.id}_status`, true)}
-                                  >
-                                    <CheckCircle className="h-5 w-5 mr-2" />
-                                    OK
-                                  </Button>
-                                  <Button
-                                    variant={responses[`${question.id}_status`] === false ? 'destructive' : 'outline'}
-                                    size="lg"
-                                    className={`flex-1 h-16 text-base rounded-xl ${
-                                      responses[`${question.id}_status`] === false 
-                                        ? 'bg-red-100 text-red-800 border-red-300' 
-                                        : 'hover:bg-red-50 hover:text-red-800'
-                                    }`}
-                                    onClick={() => handleResponseChange(`${question.id}_status`, false)}
-                                  >
-                                    <XCircle className="h-5 w-5 mr-2" />
-                                    Not OK
-                                  </Button>
-              </div>
-                              )}
-
-                              {responses[`${question.id}_status`] === false && (
-                                <div className="space-y-2 p-4 bg-red-50 border border-red-200 rounded-xl">
-                                  <Label className="text-sm font-medium text-red-800">Comment and Attachments *</Label>
-                                  <Textarea
-                                    placeholder="Write your Comment here..."
-                                    className="min-h-[100px] text-sm rounded-xl"
-                                    value={responses[`${question.id}_comment`] || ''}
-                                    onChange={(e) => handleResponseChange(`${question.id}_comment`, e.target.value)}
-                                  />
-                                  <div className="space-y-2">
-                                    <input
-                                      type="file"
-                                      id={`image-upload-equipment-${question.id}`}
-                                      accept="image/*"
-                                      multiple
-                                      className="hidden"
-                                      onChange={(e) => handleImageUpload(question.id, e.target.files)}
-                                    />
-                                    <Button 
-                                      variant="outline" 
-                                      size="sm" 
-                                      className="border-red-300 text-red-700 hover:bg-red-100 text-sm rounded-lg"
-                                      onClick={() => document.getElementById(`image-upload-equipment-${question.id}`)?.click()}
-                                      disabled={uploadingImages[question.id] || (responses[`${question.id}_images`] || []).length >= 3}
+                                )}
+                                
+                                {/* Only show OK/Not OK toggles if a value has been entered */}
+                                {equipmentValues[question.id] && equipmentValues[question.id].trim() !== '' && (
+                                  <div className="flex gap-4">
+                                    <Button
+                                      variant={responses[`${question.id}_status`] === true ? 'default' : 'outline'}
+                                      size="lg"
+                                      className={`flex-1 h-16 text-base rounded-xl ${
+                                        responses[`${question.id}_status`] === true 
+                                          ? 'bg-green-100 text-green-800 border-green-300' 
+                                          : 'hover:bg-green-50 hover:text-green-800'
+                                      }`}
+                                      onClick={() => handleResponseChange(`${question.id}_status`, true)}
                                     >
-                                      <Camera className="h-4 w-4 mr-2" />
-                                      {uploadingImages[question.id] ? 'Uploading...' : `Attach Images (${(responses[`${question.id}_images`] || []).length}/3)`}
+                                      <CheckCircle className="h-5 w-5 mr-2" />
+                                      OK
                                     </Button>
-                                    
-                                    {/* Show uploaded images with remove buttons */}
-                                    {responses[`${question.id}_images`] && responses[`${question.id}_images`].length > 0 && (
-                                      <div className="flex flex-wrap gap-2 mt-2">
-                                        {responses[`${question.id}_images`].map((imageUrl: string, index: number) => (
-                                          <div key={index} className="relative group">
-                                            <img
-                                              src={imageUrl}
-                                              alt={`Attachment ${index + 1}`}
-                                              className="w-16 h-16 object-cover rounded-lg border"
-                                            />
-                                            <button
-                                              onClick={() => handleImageRemove(question.id, imageUrl, index)}
-                                              className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full w-5 h-5 flex items-center justify-center text-xs hover:bg-red-600 transition-colors"
-                                            >
-                                              <X className="h-3 w-3" />
-                                            </button>
-            </div>
-          ))}
-                                      </div>
-                                    )}
+                                    <Button
+                                      variant={responses[`${question.id}_status`] === false ? 'destructive' : 'outline'}
+                                      size="lg"
+                                      className={`flex-1 h-16 text-base rounded-xl ${
+                                        responses[`${question.id}_status`] === false 
+                                          ? 'bg-red-100 text-red-800 border-red-300' 
+                                          : 'hover:bg-red-50 hover:text-red-800'
+                                      }`}
+                                      onClick={() => handleResponseChange(`${question.id}_status`, false)}
+                                    >
+                                      <XCircle className="h-5 w-5 mr-2" />
+                                      Not OK
+                                    </Button>
+                    </div>
+                                )}
+
+                                {responses[`${question.id}_status`] === false && (
+                                  <div className="space-y-2 p-4 bg-red-50 border border-red-200 rounded-xl">
+                                    <Label className="text-sm font-medium text-red-800">Comment and Attachments *</Label>
+                                    <Textarea
+                                      placeholder="Write your Comment here..."
+                                      className="min-h-[100px] text-sm rounded-xl"
+                                      value={responses[`${question.id}_comment`] || ''}
+                                      onChange={(e) => handleResponseChange(`${question.id}_comment`, e.target.value)}
+                                    />
+                                    <div className="space-y-2">
+                                      <input
+                                        type="file"
+                                        id={`image-upload-equipment-${question.id}`}
+                                        accept="image/*"
+                                        multiple
+                                        className="hidden"
+                                        onChange={(e) => handleImageUpload(question.id, e.target.files)}
+                                      />
+                                      <Button 
+                                        variant="outline" 
+                                        size="sm" 
+                                        className="border-red-300 text-red-700 hover:bg-red-100 text-sm rounded-lg"
+                                        onClick={() => document.getElementById(`image-upload-equipment-${question.id}`)?.click()}
+                                        disabled={uploadingImages[question.id] || (responses[`${question.id}_images`] || []).length >= 3}
+                                      >
+                                        <Camera className="h-4 w-4 mr-2" />
+                                        {uploadingImages[question.id] ? 'Uploading...' : `Attach Images (${(responses[`${question.id}_images`] || []).length}/3)`}
+                                      </Button>
+                                      
+                                      {/* Show uploaded images with remove buttons */}
+                                      {responses[`${question.id}_images`] && responses[`${question.id}_images`].length > 0 && (
+                                        <div className="flex flex-wrap gap-2 mt-2">
+                                          {responses[`${question.id}_images`].map((imageUrl: string, index: number) => (
+                                            <div key={index} className="relative group">
+                                              <img
+                                                src={imageUrl}
+                                                alt={`Attachment ${index + 1}`}
+                                                className="w-16 h-16 object-cover rounded-lg border"
+                                              />
+                                              <button
+                                                onClick={() => handleImageRemove(question.id, imageUrl, index)}
+                                                className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full w-5 h-5 flex items-center justify-center text-xs hover:bg-red-600 transition-colors"
+                                              >
+                                                <X className="h-3 w-3" />
+                                              </button>
+              </div>
+            ))}
+                                        </div>
+                                      )}
+                                    </div>
                                   </div>
-                                </div>
-                              )}
+                                )}
+                              </div>
                             </div>
-                          </div>
-                        ))}
-                      </div>
-                    </AccordionContent>
-                  </AccordionItem>
-                ))}
-              </Accordion>
+                          ))}
+                        </div>
+                      </AccordionContent>
+                    </AccordionItem>
+                  ))}
+                </Accordion>
+              )}
         </CardContent>
       </Card>
         );
@@ -1208,30 +1177,30 @@ export const ChecklistForm: React.FC<ChecklistFormProps> = ({ checklistId: propC
   }
 
   return (
-    <div className="space-y-6 max-w-4xl mx-auto fade-in">
+    <div className="space-y-4 sm:space-y-6 max-w-4xl mx-auto fade-in p-4 sm:p-6">
       {/* Header with Progress */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div>
-          <h1 className="text-3xl font-bold">{checklist.name}</h1>
-          <p className="text-muted-foreground">
+          <h1 className="text-2xl sm:text-3xl font-bold">{checklist.name}</h1>
+          <p className="text-muted-foreground text-sm sm:text-base">
             Updated today at {new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}
           </p>
           <p className="text-sm text-muted-foreground">
             {checklist.name} &gt; {getPageTitle()}
           </p>
                 </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
           {autoSaving && (
             <div className="flex items-center gap-2 text-sm text-muted-foreground">
               <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-green-600"></div>
               Auto-saving...
               </div>
           )}
-                <Button variant="outline" size="sm">
+                <Button variant="outline" size="sm" className="w-full sm:w-auto">
                   <Camera className="h-4 w-4 mr-2" />
             Add Log Entry
                 </Button>
-          <Button size="sm" className="bg-green-600 hover:bg-green-700" onClick={() => saveAsDraft(true)}>
+          <Button size="sm" className="bg-green-600 hover:bg-green-700 w-full sm:w-auto" onClick={() => saveAsDraft(true)}>
             <Save className="h-4 w-4 mr-2" />
             Save Draft
                 </Button>
@@ -1255,23 +1224,24 @@ export const ChecklistForm: React.FC<ChecklistFormProps> = ({ checklistId: propC
             </div>
 
       {/* Navigation Buttons */}
-              <div className="flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <Button variant="destructive" size="sm" onClick={() => navigate('/dashboard')}>
+              <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+          <Button variant="destructive" size="sm" onClick={() => navigate('/dashboard')} className="w-full sm:w-auto">
             <AlertTriangle className="h-4 w-4 mr-2" />
             Exit Checklist
         </Button>
-          <Button variant="outline" size="sm" onClick={() => setCurrentPage(Math.max(0, currentPage - 1))}>
+          <Button variant="outline" size="sm" onClick={() => setCurrentPage(Math.max(0, currentPage - 1))} className="w-full sm:w-auto">
             Go Back
           </Button>
               </div>
               
-        <div className="flex items-center gap-3">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
           {currentPage > 0 && (
             <Button 
               variant="outline" 
               size="sm" 
               onClick={() => setCurrentPage(currentPage - 1)}
+              className="w-full sm:w-auto"
             >
               <ArrowLeft className="h-4 w-4 mr-2" />
               Previous
@@ -1281,7 +1251,7 @@ export const ChecklistForm: React.FC<ChecklistFormProps> = ({ checklistId: propC
           {currentPage < 2 && (
             <Button 
               size="sm" 
-              className="bg-green-600 hover:bg-green-700"
+              className="bg-green-600 hover:bg-green-700 w-full sm:w-auto"
               onClick={() => setCurrentPage(currentPage + 1)}
             >
               Next
@@ -1292,7 +1262,7 @@ export const ChecklistForm: React.FC<ChecklistFormProps> = ({ checklistId: propC
           {currentPage === 2 && (
             <Button 
               size="sm" 
-              className="bg-green-600 hover:bg-green-700"
+              className="bg-green-600 hover:bg-green-700 w-full sm:w-auto"
               onClick={submitChecklist}
             >
               <Send className="h-4 w-4 mr-2" />

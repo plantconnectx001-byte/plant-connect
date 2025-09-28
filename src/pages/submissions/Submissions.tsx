@@ -67,6 +67,7 @@ export const Submissions = () => {
 
       const profileMap = new Map(profiles?.map(p => [p.user_id, p.name]) || []);
 
+
       const formattedData = data?.map(item => ({
         id: item.id,
         checklist_name: item.checklists?.name || 'Unknown Checklist',
@@ -141,13 +142,14 @@ export const Submissions = () => {
     }
   };
 
+
   if (!user) return null;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6 p-4 sm:p-6">
       <div>
-        <h1 className="text-3xl font-bold text-foreground">Submissions</h1>
-        <p className="text-muted-foreground">
+        <h1 className="text-2xl sm:text-3xl font-bold text-foreground">Submissions</h1>
+        <p className="text-muted-foreground text-sm sm:text-base">
           {user.role === 'technician' ? 'View your submitted checklists' : 'Review and manage checklist submissions'}
         </p>
       </div>
@@ -158,7 +160,7 @@ export const Submissions = () => {
             <Send className="h-5 w-5" />
             Checklist Submissions
           </CardTitle>
-          <div className="flex gap-4 mt-4">
+          <div className="flex flex-col sm:flex-row gap-4 mt-4">
             <div className="flex-1">
               <Input
                 placeholder="Search submissions..."
@@ -167,7 +169,7 @@ export const Submissions = () => {
               />
             </div>
             <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="w-32">
+              <SelectTrigger className="w-full sm:w-32">
                 <SelectValue />
               </SelectTrigger>
               <SelectContent>
@@ -197,7 +199,6 @@ export const Submissions = () => {
                     <TableHead className="w-auto">Checklist</TableHead>
                     {user.role !== 'technician' && <TableHead className="hidden md:table-cell w-auto">Technician</TableHead>}
                     <TableHead className="w-auto">Status</TableHead>
-                    <TableHead className="hidden lg:table-cell w-auto">Sync Status</TableHead>
                     <TableHead className="w-auto">Issues</TableHead>
                     <TableHead className="hidden xl:table-cell w-auto">Submitted</TableHead>
                     <TableHead className="w-auto">Actions</TableHead>
@@ -230,11 +231,6 @@ export const Submissions = () => {
                           </Badge>
                         </div>
                       </TableCell>
-                      <TableCell className="hidden lg:table-cell">
-                        <Badge variant={getSyncStatusBadgeVariant(submission.sync_status)}>
-                          {submission.sync_status.replace('_', ' ')}
-                        </Badge>
-                      </TableCell>
                       <TableCell>
                         {submission.issues_count > 0 ? (
                           <Badge variant="destructive">
@@ -255,14 +251,7 @@ export const Submissions = () => {
                               <span className="hidden sm:inline">View</span>
                             </Button>
                           </Link>
-                          {user.role !== 'technician' && submission.status === 'pending' && (
-                            <Link to={`/submissions/${submission.id}/review`}>
-                              <Button size="sm" className="text-xs h-7">
-                                <span className="hidden sm:inline">Review</span>
-                                <span className="sm:hidden">Rev</span>
-                              </Button>
-                            </Link>
-                          )}
+                         
                         </div>
                       </TableCell>
                     </TableRow>

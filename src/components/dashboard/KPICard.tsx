@@ -51,11 +51,11 @@ export const KPICard: React.FC<KPICardProps> = ({
   const getTrendClasses = () => (trend?.isUpward ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/30 dark:text-emerald-300' : 'bg-rose-100 text-rose-700 dark:bg-rose-900/30 dark:text-rose-300');
 
   return (
-    <Card className={`rounded-2xl shadow-sm hover:shadow-md transition-shadow border-border/60 ${getVariantClasses()}`}>
+    <Card className={`rounded-3xl shadow-soft hover:shadow-soft-md transition-all duration-300 border-border/60 ${getVariantClasses()}`}>
       <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
         <CardTitle className="text-xs font-medium text-muted-foreground">{title}</CardTitle>
         {Icon && (
-          <div className={`h-9 w-9 rounded-xl bg-background/70 backdrop-blur flex items-center justify-center border border-border/50 ${getAccentClasses()}`}>
+          <div className={`h-9 w-9 rounded-2xl bg-background/70 backdrop-blur flex items-center justify-center border border-border/50 shadow-soft ${getAccentClasses()}`}>
             <Icon className="h-4 w-4" />
           </div>
         )}
@@ -71,7 +71,7 @@ export const KPICard: React.FC<KPICardProps> = ({
             )}
           </div>
           {trend && (
-            <div className={`px-2.5 py-1 rounded-full text-xs font-medium ${getTrendClasses()}`}>
+            <div className={`px-3 py-1.5 rounded-full text-xs font-medium shadow-soft ${getTrendClasses()}`}>
               {trend.isUpward ? '↑' : '↓'} {Math.abs(trend.value)}%
             </div>
           )}

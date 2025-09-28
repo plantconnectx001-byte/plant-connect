@@ -418,11 +418,11 @@ export const Locations = () => {
   const filteredAreas = useMemo(() => areas.filter(a => `${a.name} ${a.zone_name} ${a.plant_name}`.toLowerCase().includes(searchAreas.toLowerCase())), [areas, searchAreas]);
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-4 sm:space-y-6 p-4 sm:p-6">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-3xl font-bold text-foreground">Location Management</h1>
-          <p className="text-muted-foreground">Manage plants, zones, and areas</p>
+          <h1 className="text-2xl sm:text-3xl font-bold text-foreground">Location Management</h1>
+          <p className="text-muted-foreground text-sm sm:text-base">Manage plants, zones, and areas</p>
         </div>
       </div>
 

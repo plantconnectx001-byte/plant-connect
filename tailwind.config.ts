@@ -75,6 +75,15 @@ export default {
         lg: "var(--radius)",
         md: "calc(var(--radius) - 2px)",
         sm: "calc(var(--radius) - 4px)",
+        xl: "calc(var(--radius) + 4px)",
+        "2xl": "calc(var(--radius) + 8px)",
+        "3xl": "calc(var(--radius) + 12px)",
+      },
+      boxShadow: {
+        'soft': '0 2px 8px 0 rgba(0, 0, 0, 0.06)',
+        'soft-md': '0 4px 12px 0 rgba(0, 0, 0, 0.08)',
+        'soft-lg': '0 8px 24px 0 rgba(0, 0, 0, 0.12)',
+        'soft-xl': '0 12px 32px 0 rgba(0, 0, 0, 0.16)',
       },
       keyframes: {
         "accordion-down": {

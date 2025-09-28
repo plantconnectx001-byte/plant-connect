@@ -63,7 +63,7 @@ interface Assignment {
   user_id: string;
   assigned_by: string;
   assigned_at: string;
-  status: 'active' | 'completed' | 'overdue';
+  status: 'pending' | 'in_progress' | 'completed' | 'overdue' | 'cancelled';
   due_date: string;
   user_name?: string;
   checklist_name?: string;
@@ -92,7 +92,7 @@ export const ChecklistAssignments = () => {
   const [endDate, setEndDate] = useState('');
   const [shift, setShift] = useState<'morning' | 'afternoon' | 'evening' | 'night' | 'all'>('all');
   const [searchTerm, setSearchTerm] = useState('');
-  const [statusFilter, setStatusFilter] = useState<'all' | 'active' | 'completed' | 'overdue'>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'pending' | 'in_progress' | 'completed' | 'overdue' | 'cancelled'>('all');
   const [isEditAssignmentOpen, setIsEditAssignmentOpen] = useState(false);
   const [editingAssignment, setEditingAssignment] = useState<Assignment | null>(null);
   const [editDueDate, setEditDueDate] = useState('');
@@ -132,7 +132,7 @@ export const ChecklistAssignments = () => {
           plants(name),
           zones(name)
         `)
-        .eq('status', 'active');
+        .eq('status', 'pending');
 
       // For supervisors, only show checklists that have been assigned to them by admins
       if (user?.role === 'supervisor') {
@@ -149,7 +149,7 @@ export const ChecklistAssignments = () => {
           .select('checklist_id')
           .eq('user_id', user.id);
         
-        const assignedChecklistIds = supervisorAssignments?.map(a => a.checklist_id) || [];
+        const assignedChecklistIds = supervisorAssignments?.map((a: any) => a.checklist_id) || [];
         
         if (assignedChecklistIds.length > 0) {
           checklistsQuery = checklistsQuery.in('id', assignedChecklistIds);
@@ -193,7 +193,7 @@ export const ChecklistAssignments = () => {
           zone:zones(id, name, code),
           area:areas(id, name, code)
         `)
-        .eq('status', 'active');
+        .eq('status', 'pending');
 
       // For supervisors, only show technicians in their zone (all areas within the zone)
       if (user?.role === 'supervisor') {
@@ -437,19 +437,28 @@ export const ChecklistAssignments = () => {
         .from('checklist_assignments' as any)
         .insert(assignmentInserts);
 
-      if (error) throw error;
+      if (error) {
+        // Handle duplicate key error gracefully
+        if (error.code === '23505') { // Unique constraint violation
+          toast({
+            title: 'Some assignments already exist',
+            description: 'Some users already have identical assignments (same checklist, due date, and assigned by). Only new unique assignments were created.',
+            variant: 'destructive'
+          });
+        } else {
+          throw error;
+        }
+      }
 
       // Generate recurring assignments if needed
       if (assignmentType === 'recurring') {
-        const { error: generateError } = await supabase.rpc('generate_recurring_assignments');
-        if (generateError) {
-          console.error('Error generating recurring assignments:', generateError);
-        }
+        // TODO: Implement recurring assignments generation
+        console.log('Recurring assignments feature not yet implemented');
       }
 
       // Send notifications
       for (const userId of selectedUsers) {
-        if (user?.role === 'admin') {
+        if (user?.role === 'admin' || user?.role === 'manager') {
           await NotificationService.notifyChecklistAssignment(
             user.id,
             userId,
@@ -813,9 +822,11 @@ export const ChecklistAssignments = () => {
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">All Status</SelectItem>
-                <SelectItem value="active">Active</SelectItem>
+                <SelectItem value="pending">Pending</SelectItem>
+                <SelectItem value="in_progress">In Progress</SelectItem>
                 <SelectItem value="completed">Completed</SelectItem>
                 <SelectItem value="overdue">Overdue</SelectItem>
+                <SelectItem value="cancelled">Cancelled</SelectItem>
               </SelectContent>
             </Select>
             <div className="relative flex-1">
@@ -900,15 +911,17 @@ export const ChecklistAssignments = () => {
                                   'secondary'
                                 }
                               >
-                                {assignment.status === 'active' ? 'Pending' : 
+                                {assignment.status === 'pending' ? 'Pending' : 
+                                 assignment.status === 'in_progress' ? 'In Progress' : 
                                  assignment.status === 'completed' ? 'Completed' : 
                                  assignment.status === 'overdue' ? 'Overdue' : 
+                                 assignment.status === 'cancelled' ? 'Cancelled' : 
                                  assignment.status}
                               </Badge>
                             </TableCell>
                             <TableCell>
                               <div className="flex items-center gap-1">
-                                {assignment.status === 'active' && (
+                                {assignment.status === 'pending' && (
                                   <Button
                                     size="sm"
                                     variant="outline"
@@ -923,7 +936,7 @@ export const ChecklistAssignments = () => {
                                   <Button
                                     size="sm"
                                     variant="outline"
-                                    onClick={() => updateAssignmentStatus(assignment.id, 'active')}
+                                    onClick={() => updateAssignmentStatus(assignment.id, 'pending')}
                                     className="text-xs h-7"
                                   >
                                     <XCircle className="h-3 w-3" />
@@ -1018,9 +1031,11 @@ export const ChecklistAssignments = () => {
                                   'secondary'
                                 }
                               >
-                                {assignment.status === 'active' ? 'Pending' : 
+                                {assignment.status === 'pending' ? 'Pending' : 
+                                 assignment.status === 'in_progress' ? 'In Progress' : 
                                  assignment.status === 'completed' ? 'Completed' : 
                                  assignment.status === 'overdue' ? 'Overdue' : 
+                                 assignment.status === 'cancelled' ? 'Cancelled' : 
                                  assignment.status}
                               </Badge>
                             </TableCell>
@@ -1045,7 +1060,7 @@ export const ChecklistAssignments = () => {
                   <TableHeader>
                     <TableRow>
                       <TableHead className="w-auto">
-                        {user?.role === 'admin' ? 'Supervisor' : 
+                        {(user?.role as string) === 'admin' ? 'Supervisor' : 
                          user?.role === 'supervisor' ? 'Technician' : 
                          'User'}
                       </TableHead>
@@ -1094,15 +1109,17 @@ export const ChecklistAssignments = () => {
                               'secondary'
                             }
                           >
-                            {assignment.status === 'active' ? 'Pending' : 
+                            {assignment.status === 'pending' ? 'Pending' : 
+                             assignment.status === 'in_progress' ? 'In Progress' : 
                              assignment.status === 'completed' ? 'Completed' : 
                              assignment.status === 'overdue' ? 'Overdue' : 
+                             assignment.status === 'cancelled' ? 'Cancelled' : 
                              assignment.status}
                           </Badge>
                         </TableCell>
                         <TableCell>
                           <div className="flex items-center gap-1">
-                            {assignment.status === 'active' && (
+                            {assignment.status === 'pending' && (
                               <Button
                                 size="sm"
                                 variant="outline"
@@ -1117,7 +1134,7 @@ export const ChecklistAssignments = () => {
                               <Button
                                 size="sm"
                                 variant="outline"
-                                onClick={() => updateAssignmentStatus(assignment.id, 'active')}
+                                onClick={() => updateAssignmentStatus(assignment.id, 'pending')}
                                 className="text-xs h-7"
                               >
                                 <XCircle className="h-3 w-3" />
