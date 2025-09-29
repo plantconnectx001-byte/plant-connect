@@ -200,4 +200,94 @@ All colors MUST be HSL.
     from { opacity: 0; transform: translateY(10px); }
     to { opacity: 1; transform: translateY(0); }
   }
+
+  /* Login page specific styles */
+  .login-container {
+    @apply min-h-screen flex;
+  }
+
+  .login-bg-image {
+    @apply hidden lg:flex lg:flex-1 relative;
+  }
+
+  .login-form-container {
+    @apply flex-1 flex items-center justify-center p-4 lg:p-8;
+  }
+
+  .login-form-wrapper {
+    @apply w-full max-w-md space-y-8;
+  }
+
+  .login-header {
+    @apply text-center;
+  }
+
+  .login-logo {
+    @apply flex items-center justify-center gap-2 mb-6;
+  }
+
+  .login-title {
+    @apply text-3xl font-bold text-foreground mb-2;
+  }
+
+  .login-form {
+    @apply space-y-6;
+  }
+
+  .login-input-group {
+    @apply space-y-4;
+  }
+
+  .login-input {
+    @apply h-12 text-base;
+  }
+
+  .login-options {
+    @apply flex items-center justify-between;
+  }
+
+  .login-remember {
+    @apply flex items-center space-x-2;
+  }
+
+  .login-forgot {
+    @apply text-primary hover:text-primary-dark p-0 h-auto text-sm;
+  }
+
+  .login-submit {
+    @apply w-full h-12 text-base font-medium bg-primary hover:bg-primary-dark text-white;
+  }
+
+  .login-google {
+    @apply w-full h-12 text-base font-medium border-2 border-gray-300 hover:bg-gray-50;
+  }
+
+  .login-signup {
+    @apply text-center;
+  }
+
+  .login-footer {
+    @apply text-center;
+  }
+
+  /* Mobile responsive adjustments */
+  @media (max-width: 768px) {
+    .login-title {
+      @apply text-2xl;
+    }
+    
+    .login-form-wrapper {
+      @apply space-y-6;
+    }
+  }
+
+  @media (max-width: 640px) {
+    .login-form-container {
+      @apply p-4;
+    }
+    
+    .login-title {
+      @apply text-xl;
+    }
+  }
 }

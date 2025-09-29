@@ -33,6 +33,7 @@ import { ActivityLog } from "@/pages/activity-log/ActivityLog";
 import { TeamStructure } from "@/pages/admin/TeamStructure";
 import { UserProfile } from "@/pages/profile/UserProfile";
 import { DeactivatedUser } from "@/pages/auth/DeactivatedUser";
+import { ResetPassword } from "@/pages/auth/ResetPassword";
 import { Analytics } from "@/pages/analytics/Analytics";
 import { ManagerAnalytics } from "@/pages/analytics/ManagerAnalytics";
 import { Reports } from "@/pages/reports/Reports";
@@ -153,6 +154,7 @@ const App = () => (
           <Routes>
             <Route path="/" element={<Navigate to="/dashboard" replace />} />
             <Route path="/login" element={<LoginRoute />} />
+            <Route path="/reset-password" element={<ResetPassword />} />
             <Route 
               path="/dashboard" 
               element={

@@ -23,6 +23,7 @@ interface AuthContextType {
   login: (email: string, password: string) => Promise<void>;
   signup: (email: string, password: string, userData: { name: string; role: UserRole; plant: string; zone?: string }) => Promise<void>;
   logout: () => Promise<void>;
+  resetPassword: (email: string) => Promise<void>;
   isLoading: boolean;
 }
 
@@ -267,12 +268,50 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const resetPassword = async (email: string) => {
+    console.log('[Auth] resetPassword called', { email });
+    
+    try {
+      const { data, error } = await supabase.auth.resetPasswordForEmail(email, {
+        redirectTo: `${window.location.origin}/reset-password`,
+      });
+      
+      console.log('[Auth] resetPassword response', { data, error });
+      console.log('[Auth] Full response details:', {
+        data: JSON.stringify(data, null, 2),
+        error: error ? {
+          message: error.message,
+          status: error.status,
+          statusText: error.statusText,
+          name: error.name
+        } : null
+      });
+      
+      if (error) {
+        console.error('[Auth] resetPassword error', error);
+        throw error;
+      } else {
+        console.log('[Auth] resetPassword success - email sent', data);
+      // Even if no error, check if email was actually queued
+      if (!data || Object.keys(data).length === 0) {
+        console.log('[Auth] No data returned from resetPasswordForEmail - this is normal for password reset emails');
+        console.log('[Auth] Supabase sends password reset emails asynchronously, so no data is returned');
+      }
+        return data;
+      }
+    } catch (error) {
+      console.error('[Auth] resetPassword exception:', error);
+      throw error;
+    }
+  };
+
   const value = {
     user,
     session,
     login,
     signup,
     logout,
+    resetPassword,
     isLoading,
   };
 
