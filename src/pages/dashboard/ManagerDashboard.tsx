@@ -21,7 +21,8 @@ import {
   CheckCircle,
   XCircle,
   Activity,
-  FileText
+  FileText,
+  ClipboardList
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LineChart, Line, PieChart, Pie, Cell, AreaChart, Area } from 'recharts';
@@ -346,10 +347,10 @@ export const ManagerDashboard = () => {
       const totalChecklists = checklists?.length || 0;
       const completedChecklists = submissions?.filter(s => s.status === 'approved').length || 0;
       const pendingSubmissions = submissions?.filter(s => s.status === 'pending').length || 0;
-      const totalIssues = issues?.length || 0;
+      const totalIssues = issues?.filter(i => i.status !== 'resolved').length || 0;
       const openIssues = issues?.filter(i => i.status === 'open').length || 0;
       const resolvedIssues = issues?.filter(i => i.status === 'resolved').length || 0;
-      const criticalIssues = issues?.filter(i => i.priority === 'critical').length || 0;
+      const criticalIssues = issues?.filter(i => i.priority === 'critical' && i.status !== 'resolved').length || 0;
       const complianceRate = totalChecklists > 0 ? Math.min(Math.round((completedChecklists / totalChecklists) * 100), 100) : 0;
       
       // Calculate overdue assignments
@@ -422,7 +423,7 @@ export const ManagerDashboard = () => {
           plant: user.plant || 'Unknown Plant',
           compliance: zoneSubmissions.length > 0 ? 
             Math.round((zoneSubmissions.filter(s => s.status === 'approved').length / zoneSubmissions.length) * 100) : 0,
-          issues: zoneIssues.length,
+          issues: zoneIssues.filter(i => i.status !== 'resolved').length,
           active: zoneUsers.filter(u => u.status === 'active').length,
           submissions: zoneSubmissions.length,
           completed: zoneSubmissions.filter(s => s.status === 'approved').length,
@@ -443,7 +444,7 @@ export const ManagerDashboard = () => {
             plant: user.plant || 'Unknown Plant',
             zone: 'Unknown', // Zone info not available in current query
             completions: techSubmissions.filter(s => s.status === 'approved').length,
-            issues: techIssues.length,
+            issues: techIssues.filter(i => i.status !== 'resolved').length,
             compliance: techSubmissions.length > 0 ? 
               Math.round((techSubmissions.filter(s => s.status === 'approved').length / techSubmissions.length) * 100) : 0
           };
@@ -473,7 +474,7 @@ export const ManagerDashboard = () => {
           date: dateStr,
           submissions: daySubmissions.length,
           completed: daySubmissions.filter(s => s.status === 'approved').length,
-          issues: dayIssues.length,
+          issues: dayIssues.filter(i => i.status !== 'resolved').length,
           compliance: daySubmissions.length > 0 ? 
             Math.round((daySubmissions.filter(s => s.status === 'approved').length / daySubmissions.length) * 100) : 0
         });
@@ -662,6 +663,60 @@ export const ManagerDashboard = () => {
         />
       </div>
 
+      {/* Checklist Management Section */}
+      <Card>
+        <CardHeader>
+          <CardTitle className="flex items-center gap-2">
+            <ClipboardList className="h-5 w-5" />
+            Plant Checklists Overview
+          </CardTitle>
+          <CardDescription>
+            Manage and monitor all checklists across your plant
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4 mb-6">
+            <div className="text-center p-4 border border-border rounded-lg">
+              <div className="text-2xl font-bold text-primary">{stats.totalChecklists}</div>
+              <div className="text-sm text-muted-foreground">Total Checklists</div>
+            </div>
+            <div className="text-center p-4 border border-border rounded-lg">
+              <div className="text-2xl font-bold text-green-600">
+                {stats.totalChecklists - (stats.totalChecklists - stats.completedChecklists)}
+              </div>
+              <div className="text-sm text-muted-foreground">Active Checklists</div>
+            </div>
+            <div className="text-center p-4 border border-border rounded-lg">
+              <div className="text-2xl font-bold text-blue-600">
+                {stats.totalChecklists > 0 ? Math.round((stats.completedChecklists / stats.totalChecklists) * 100) : 0}%
+              </div>
+              <div className="text-sm text-muted-foreground">Completion Rate</div>
+            </div>
+            <div className="text-center p-4 border border-border rounded-lg">
+              <div className="text-2xl font-bold text-orange-600">{stats.pendingSubmissions}</div>
+              <div className="text-sm text-muted-foreground">Pending Reviews</div>
+            </div>
+          </div>
+          <div className="flex flex-col sm:flex-row gap-3">
+            <Button 
+              onClick={() => navigate('/manager-checklists')} 
+              className="rounded-xl flex-1 sm:flex-none"
+            >
+              <ClipboardList className="mr-2 h-4 w-4" />
+              View Plant Checklists
+            </Button>
+            <Button 
+              variant="outline" 
+              onClick={() => navigate('/checklist-library')} 
+              className="rounded-xl flex-1 sm:flex-none"
+            >
+              <Factory className="mr-2 h-4 w-4" />
+              Create New Checklist
+            </Button>
+          </div>
+        </CardContent>
+      </Card>
+
       {/* Performance Charts */}
       <div className="grid gap-6 grid-cols-1 lg:grid-cols-2">
         {/* Submissions Trend Chart */}
@@ -831,6 +886,7 @@ export const ManagerDashboard = () => {
         </Card>
       </div>
 
+
       {/* Issue Tracking & Assignment Tracking */}
       <div className="grid gap-6 grid-cols-1 lg:grid-cols-2">
         {/* Recent Issues */}
@@ -953,10 +1009,6 @@ export const ManagerDashboard = () => {
         </CardHeader>
         <CardContent>
           <div className="flex flex-col sm:flex-row flex-wrap gap-4">
-            <Button onClick={() => navigate('/manager-analytics')} className="flex items-center gap-2 w-full sm:w-auto">
-              <BarChart3 className="h-4 w-4" />
-              Detailed Analytics
-            </Button>
             <Button variant="outline" onClick={() => navigate('/manager-reports')} className="w-full sm:w-auto">
               <FileText className="h-4 w-4 mr-2" />
               Generate Report
@@ -964,6 +1016,10 @@ export const ManagerDashboard = () => {
             <Button variant="outline" onClick={() => navigate('/team-management')} className="w-full sm:w-auto">
               <Users className="h-4 w-4 mr-2" />
               Team Management
+            </Button>
+            <Button variant="outline" onClick={() => navigate('/manager-checklists')} className="w-full sm:w-auto">
+              <ClipboardList className="h-4 w-4 mr-2" />
+              Plant Checklists
             </Button>
             <Button variant="outline" onClick={() => navigate('/issues')} className="w-full sm:w-auto">
               <AlertTriangle className="h-4 w-4 mr-2" />

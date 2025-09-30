@@ -113,7 +113,7 @@ export const Analytics = () => {
       const approvedSubmissions = submissions?.filter(s => s.status === 'approved').length || 0;
       const totalUsers = users?.length || 0;
       const activeUsers = users?.filter(u => u.is_active).length || 0;
-      const totalIssues = issues?.length || 0;
+      const totalIssues = issues?.filter(i => i.status !== 'resolved').length || 0;
       const complianceRate = totalSubmissions > 0 ? Math.round((approvedSubmissions / totalSubmissions) * 100) : 0;
 
       // Calculate trends (simplified - in real app, compare with previous period)

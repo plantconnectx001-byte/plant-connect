@@ -22,3 +22,8 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Build errors and warnings
+build-errors.log
+eslint-errors.log
+typescript-errors.log

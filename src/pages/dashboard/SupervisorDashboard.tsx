@@ -109,6 +109,12 @@ export const SupervisorDashboard = () => {
         .eq('status', 'active');
 
       const technicianIds = teamTechnicians?.map(t => t.user_id) || [];
+      
+      console.log('Supervisor Dashboard - Team Technicians Debug:', {
+        supervisorZoneId: user.zone_id,
+        teamTechniciansFound: teamTechnicians?.length || 0,
+        technicianIds
+      });
 
       // Fetch submissions from technicians in supervisor's zone
       let submissionsQuery = supabase
@@ -167,14 +173,20 @@ export const SupervisorDashboard = () => {
       // Fetch issues count from technicians in supervisor's zone
       let issuesQuery = supabase
         .from('issues')
-        .select('id')
-        .eq('status', 'open');
+        .select('id, status, reported_by')
+        .in('status', ['open', 'in_progress']);
 
       if (technicianIds.length > 0) {
         issuesQuery = issuesQuery.in('reported_by', technicianIds);
       }
 
       const { data: issuesData } = await issuesQuery;
+      
+      console.log('Supervisor Dashboard - Issues Query Debug:', {
+        technicianIds,
+        issuesFound: issuesData?.length || 0,
+        issues: issuesData
+      });
 
       // Fetch team members with their details
       const { data: teamMembersData } = await supabase
@@ -267,6 +279,7 @@ export const SupervisorDashboard = () => {
         .from('issues')
         .select('id')
         .in('reported_by', technicianIds)
+        .in('status', ['open', 'in_progress'])
         .gte('created_at', oneWeekAgoStr)
         .lt('created_at', new Date().toISOString().split('T')[0]);
 

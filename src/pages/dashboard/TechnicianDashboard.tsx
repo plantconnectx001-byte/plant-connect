@@ -189,11 +189,19 @@ export const TechnicianDashboard = () => {
         // Fetch issues for these checklists
         const { data: issuesData } = await supabase
           .from('issues')
-          .select('submission_id, submissions(checklist_id)')
+          .select('submission_id, submissions(checklist_id), status, reported_by')
           .in('submissions.checklist_id', completedChecklistIds)
-          .eq('reported_by', user?.id);
+          .eq('reported_by', user?.id)
+          .in('status', ['open', 'in_progress']);
+          
+        console.log('Technician Dashboard - Issues Query Debug:', {
+          completedChecklistIds,
+          userId: user?.id,
+          issuesFound: issuesData?.length || 0,
+          issues: issuesData
+        });
         
-        // Update has_issues flag for assignments with issues
+        // Update has_issues flag for assignments with unresolved issues
         if (issuesData) {
           const checklistIdsWithIssues = new Set(
             issuesData.map(issue => issue.submissions?.checklist_id).filter(Boolean)
@@ -232,6 +240,7 @@ export const TechnicianDashboard = () => {
         .from('issues')
         .select('id')
         .eq('reported_by', user?.id)
+        .in('status', ['open', 'in_progress'])
         .gte('created_at', new Date().toISOString().split('T')[0]);
       
       const issuesCount = issuesData?.length || 0;

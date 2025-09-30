@@ -313,9 +313,43 @@ export type Database = {
           },
         ]
       }
+      individual_activities: {
+        Row: {
+          activity_description: string
+          activity_type: string
+          created_at: string
+          id: string
+          logbook_entry_id: string
+          updated_at: string
+        }
+        Insert: {
+          activity_description: string
+          activity_type: string
+          created_at?: string
+          id?: string
+          logbook_entry_id: string
+          updated_at?: string
+        }
+        Update: {
+          activity_description?: string
+          activity_type?: string
+          created_at?: string
+          id?: string
+          logbook_entry_id?: string
+          updated_at?: string
+        }
+        Relationships: [
+          {
+            foreignKeyName: "individual_activities_logbook_entry_id_fkey"
+            columns: ["logbook_entry_id"]
+            isOneToOne: false
+            referencedRelation: "logbook_entries"
+            referencedColumns: ["id"]
+          }
+        ]
+      }
       logbook_entries: {
         Row: {
-          activities: string[] | null
           attendance: Json
           created_at: string
           date: string
@@ -326,7 +360,6 @@ export type Database = {
           updated_at: string
         }
         Insert: {
-          activities?: string[] | null
           attendance?: Json
           created_at?: string
           date: string
@@ -337,7 +370,6 @@ export type Database = {
           updated_at?: string
         }
         Update: {
-          activities?: string[] | null
           attendance?: Json
           created_at?: string
           date?: string

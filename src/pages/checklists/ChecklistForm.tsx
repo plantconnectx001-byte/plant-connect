@@ -640,24 +640,53 @@ export const ChecklistForm: React.FC<ChecklistFormProps> = ({ checklistId: propC
         .select()
         .single();
 
-      if (submissionError) throw submissionError;
+      if (submissionError) {
+        console.error('Error creating submission:', submissionError);
+        throw submissionError;
+      }
+      
+      console.log('Submission created successfully:', submission);
 
       // Create issues for Not OK responses
       const issues = [];
       
+      console.log('Checking for issues in responses:', responses);
+      console.log('General questions:', checklist.general_questions);
+      console.log('Equipment questions:', checklist.equipment_questions);
+      
+      // Check user authentication and permissions
+      const { data: { user: authUser } } = await supabase.auth.getUser();
+      console.log('Auth user:', authUser);
+      console.log('Current user from context:', user);
+      
+      // Test if we can query issues table
+      const { data: existingIssues, error: queryError } = await supabase
+        .from('issues')
+        .select('*')
+        .limit(1);
+        
+      if (queryError) {
+        console.error('Error querying issues table:', queryError);
+      } else {
+        console.log('Successfully queried issues table, found:', existingIssues?.length || 0, 'issues');
+      }
+      
       // Check general questions for Not OK responses
       Object.entries(responses).forEach(([questionId, value]) => {
+        console.log(`Checking general question ${questionId}:`, { value, comment: responses[`${questionId}_comment`] });
         if (value === false && responses[`${questionId}_comment`]) {
           const question = checklist.general_questions.find((q: any) => q.id === questionId);
+          console.log('Found general question for issue:', question);
           if (question) {
             issues.push({
-              title: `Issue: ${question.title}`,
+              title: `Issue: ${question.title || 'General Question'}`,
               description: responses[`${questionId}_comment`],
               equipment_no: 'General',
-          priority: 'medium',
-          status: 'open',
-          reported_by: user.id,
-          submission_id: submission.id
+              area_id: null, // Set to null to avoid foreign key constraint issues
+              priority: 'medium',
+              status: 'open',
+              reported_by: user.id,
+              submission_id: submission.id
             });
           }
         }
@@ -665,32 +694,91 @@ export const ChecklistForm: React.FC<ChecklistFormProps> = ({ checklistId: propC
 
       // Check equipment questions for Not OK responses
       Object.entries(responses).forEach(([questionId, value]) => {
+        console.log(`Checking equipment question ${questionId}:`, { value, isStatus: questionId.includes('_status') });
         if (questionId.includes('_status') && value === false && responses[`${questionId.replace('_status', '_comment')}`]) {
           const originalId = questionId.replace('_status', '');
           const question = checklist.equipment_questions.find((q: any) => q.id === originalId);
+          console.log('Found equipment question for issue:', question);
           if (question) {
             issues.push({
-              title: `Equipment Issue: ${question.parameter}`,
+              title: `Equipment Issue: ${question.parameter || 'Equipment Parameter'}`,
               description: responses[`${originalId}_comment`],
-              equipment_no: question.equipment,
-          priority: 'medium',
-          status: 'open',
-          reported_by: user.id,
-          submission_id: submission.id
+              equipment_no: question.equipment || 'Unknown Equipment',
+              area_id: null, // Set to null to avoid foreign key constraint issues
+              priority: 'medium',
+              status: 'open',
+              reported_by: user.id,
+              submission_id: submission.id
             });
           }
         }
       });
 
       // Insert issues if any
+      console.log('Issues to create:', issues.length, issues);
       if (issues.length > 0) {
-        const { error: issuesError } = await supabase
+        console.log('Creating issues:', issues);
+        console.log('User context:', { id: user.id, role: user.role, area_id: user.area_id });
+        console.log('Submission context:', { id: submission.id });
+        
+        // Test with a simple issue first (without submission_id)
+        const testIssue = {
+          title: 'Test Issue',
+          description: 'Test description',
+          equipment_no: 'Test Equipment',
+          area_id: null,
+          priority: 'medium',
+          status: 'open',
+          reported_by: user.id
+          // submission_id: submission.id // Commented out to test without it
+        };
+        
+        console.log('Testing with simple issue (no submission_id):', testIssue);
+        
+        const { data: testResult, error: testError } = await supabase
           .from('issues')
-          .insert(issues);
+          .insert([testIssue])
+          .select();
+          
+        if (testError) {
+          console.error('Test issue creation failed:', testError);
+          console.error('Test error details:', {
+            message: testError.message,
+            details: testError.details,
+            hint: testError.hint,
+            code: testError.code
+          });
+        } else {
+          console.log('Test issue created successfully:', testResult);
+        }
+        
+        const { data: insertedIssues, error: issuesError } = await supabase
+          .from('issues')
+          .insert(issues)
+          .select();
 
         if (issuesError) {
           console.error('Error creating issues:', issuesError);
+          console.error('Error details:', {
+            message: issuesError.message,
+            details: issuesError.details,
+            hint: issuesError.hint,
+            code: issuesError.code
+          });
+          toast({
+            title: 'Warning',
+            description: `Issues were detected but could not be saved: ${issuesError.message}`,
+            variant: 'destructive',
+          });
+        } else {
+          console.log('Successfully created issues:', insertedIssues);
+          toast({
+            title: 'Issues Reported',
+            description: `${issues.length} issue(s) have been reported and will be reviewed.`,
+          });
         }
+      } else {
+        console.log('No issues detected to create');
       }
 
       // Delete draft if it exists (look for isDraft flag)

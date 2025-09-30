@@ -19,26 +19,39 @@ import {
   Trash2,
   Activity,
   Edit,
-  X
+  X,
+  CheckCircle,
+  BarChart3,
+  Wrench,
+  Handshake,
+  AlertTriangle
 } from 'lucide-react';
 import { toast } from '@/hooks/use-toast';
 
 interface ActivityEntry {
   id: string;
-  timestamp: string;
+  logbook_entry_id: string;
   activity_type: string;
   activity_description: string;
-  plant_name: string;
-  zone_name: string;
-  area_name: string;
-  shift: string;
-  created_by: string;
   created_at: string;
+  updated_at: string;
+}
+
+interface LogbookEntry {
+  id: string;
+  date: string;
+  technician_id: string;
+  attendance: any;
+  readings: any;
+  handover: string | null;
+  created_at: string;
+  updated_at: string;
+  activities: ActivityEntry[];
 }
 
 interface ActivityLogbookData {
   date: string;
-  activities: ActivityEntry[];
+  logbook_entry: LogbookEntry;
   plant_name: string;
   zone_name: string;
   area_name: string;
@@ -70,83 +83,62 @@ export const ActivityLogbook = () => {
     try {
       setLoading(true);
       
-      // Fetch activities for the current user
-      const { data: activitiesData, error } = await supabase
+      // Fetch logbook entries with their individual activities
+      const { data: logbookData, error } = await supabase
         .from('logbook_entries')
         .select(`
           id,
           date,
-          activities,
           attendance,
           readings,
           handover,
           technician_id,
-          created_at
+          created_at,
+          updated_at,
+          individual_activities (
+            id,
+            logbook_entry_id,
+            activity_type,
+            activity_description,
+            created_at,
+            updated_at
+          )
         `)
         .eq('technician_id', user?.id)
         .order('date', { ascending: false });
 
       if (error) throw error;
 
-      // Group activities by date
-      const groupedActivities = activitiesData?.reduce((acc: any, entry: any) => {
+      // Convert to the expected format
+      const activitiesList = logbookData?.map((entry: any) => {
         // Convert database date (YYYY-MM-DD) to display format (DD/MM/YYYY)
         const dbDate = new Date(entry.date);
         const displayDate = dbDate.toLocaleDateString('en-GB');
         
-        if (!acc[displayDate]) {
-          acc[displayDate] = {
-            date: displayDate,
-            activities: [],
-            plant_name: 'Jeddah Plant 1', // Default plant name
-            zone_name: 'Zone B', // Default zone name
-            area_name: 'Boiler Room A12', // Default area name
-            shift: 'All Shifts'
-          };
-        }
-        
-        // Process activities array
-        if (entry.activities && Array.isArray(entry.activities)) {
-          entry.activities.forEach((activity: string, index: number) => {
-            const [activityType, ...descriptionParts] = activity.split(': ');
-            const activityDescription = descriptionParts.join(': ');
-            
-            acc[displayDate].activities.push({
-              id: `${entry.id}-${index}`,
-              timestamp: new Date(entry.created_at).toLocaleTimeString('en-US', { 
-                hour: 'numeric', 
-                minute: '2-digit',
-                hour12: true 
-              }),
-              activity_type: activityType || 'Activity',
-              activity_description: activityDescription || activity,
-              plant_name: 'Jeddah Plant 1',
-              zone_name: 'Zone B',
-              area_name: 'Boiler Room A12',
-              shift: 'All Shifts',
-              created_by: entry.technician_id,
-              created_at: entry.created_at
-            });
-          });
-        }
-        
-        return acc;
-      }, {});
-
-      const activitiesList = Object.values(groupedActivities || {}) as ActivityLogbookData[];
-      
-      // If no activities, add today's date as an empty entry
-      if (activitiesList.length === 0) {
-        const today = new Date().toLocaleDateString('en-GB');
-        activitiesList.push({
-          date: today,
-          activities: [],
-          plant_name: 'Jeddah Plant 1',
-          zone_name: 'Zone B',
-          area_name: 'Boiler Room A12',
+        return {
+          date: displayDate,
+          logbook_entry: {
+            id: entry.id,
+            date: entry.date,
+            technician_id: entry.technician_id,
+            attendance: entry.attendance,
+            readings: entry.readings,
+            handover: entry.handover,
+            created_at: entry.created_at,
+            updated_at: entry.updated_at,
+            activities: (entry.individual_activities || []).map((activity: any) => ({
+              ...activity,
+              logbook_entry_id: entry.id // Ensure logbook_entry_id is set
+            }))
+          },
+          plant_name: 'Jeddah Plant 1', // Default plant name
+          zone_name: 'Zone B', // Default zone name
+          area_name: 'Boiler Room A12', // Default area name
           shift: 'All Shifts'
-        });
-      }
+        };
+      }) || [];
+      
+      // Don't add empty entries - only show actual data
       
       setActivities(activitiesList);
     } catch (error) {
@@ -173,42 +165,51 @@ export const ActivityLogbook = () => {
       }
 
       const today = new Date().toISOString().split('T')[0];
-      const newActivityString = newActivity.activity_type + ': ' + newActivity.activity_description;
 
-      // First, check if there's already an entry for today
+      // First, check if there's already a logbook entry for today
       const { data: existingEntry, error: fetchError } = await supabase
         .from('logbook_entries')
-        .select('id, activities')
+        .select('id')
         .eq('date', today)
         .eq('technician_id', user?.id)
         .single();
+
+      let logbookEntryId: string;
 
       if (fetchError && fetchError.code !== 'PGRST116') { // PGRST116 is "not found" error
         throw fetchError;
       }
 
       if (existingEntry) {
-        // Update existing entry by adding to activities array
-        const updatedActivities = [...(existingEntry.activities || []), newActivityString];
-        
-        const { error: updateError } = await supabase
-          .from('logbook_entries')
-          .update({ activities: updatedActivities })
-          .eq('id', existingEntry.id);
-
-        if (updateError) throw updateError;
+        logbookEntryId = existingEntry.id;
       } else {
-        // Create new entry
-        const { error: insertError } = await supabase
+        // Create new logbook entry first
+        const { data: newLogbookEntry, error: insertError } = await supabase
           .from('logbook_entries')
           .insert({
             date: today,
             technician_id: user?.id,
-            activities: [newActivityString]
-          });
+            attendance: {},
+            readings: {},
+            handover: null
+          })
+          .select('id')
+          .single();
 
         if (insertError) throw insertError;
+        logbookEntryId = newLogbookEntry.id;
       }
+
+      // Now add the individual activity
+      const { error: activityError } = await supabase
+        .from('individual_activities')
+        .insert({
+          logbook_entry_id: logbookEntryId,
+          activity_type: newActivity.activity_type,
+          activity_description: newActivity.activity_description
+        });
+
+      if (activityError) throw activityError;
 
       toast({
         title: 'Success',
@@ -258,6 +259,7 @@ export const ActivityLogbook = () => {
       // Find the logbook entry for this date
       const displayDate = new Date(date.split('/').reverse().join('-')).toISOString().split('T')[0];
       
+      // Delete the logbook entry (this will cascade delete all individual activities)
       const { error } = await supabase
         .from('logbook_entries')
         .delete()
@@ -283,11 +285,10 @@ export const ActivityLogbook = () => {
   };
 
   const handleEditActivity = (activity: ActivityEntry) => {
-    const [activityType, ...descriptionParts] = activity.activity_description.split(': ');
     setEditingActivity({
       id: activity.id,
-      activity_type: activityType || activity.activity_type,
-      activity_description: descriptionParts.join(': ') || activity.activity_description
+      activity_type: activity.activity_type,
+      activity_description: activity.activity_description
     });
     setEditActivityOpen(true);
   };
@@ -303,29 +304,15 @@ export const ActivityLogbook = () => {
         return;
       }
 
-      // Find the logbook entry that contains this activity
-      const today = new Date().toISOString().split('T')[0];
-      const { data: existingEntry, error: fetchError } = await supabase
-        .from('logbook_entries')
-        .select('id, activities')
-        .eq('date', today)
-        .eq('technician_id', user?.id)
-        .single();
-
-      if (fetchError) throw fetchError;
-
-      // Update the activities array
-      const updatedActivities = existingEntry.activities.map((activity: string, index: number) => {
-        if (index === parseInt(editingActivity.id.split('-')[1])) {
-          return editingActivity.activity_type + ': ' + editingActivity.activity_description;
-        }
-        return activity;
-      });
-
+      // Update the individual activity
       const { error: updateError } = await supabase
-        .from('logbook_entries')
-        .update({ activities: updatedActivities })
-        .eq('id', existingEntry.id);
+        .from('individual_activities')
+        .update({
+          activity_type: editingActivity.activity_type,
+          activity_description: editingActivity.activity_description,
+          updated_at: new Date().toISOString()
+        })
+        .eq('id', editingActivity.id);
 
       if (updateError) throw updateError;
 
@@ -349,37 +336,63 @@ export const ActivityLogbook = () => {
 
   const handleDeleteActivity = async (activity: ActivityEntry) => {
     try {
-      // Find the logbook entry that contains this activity
-      const today = new Date().toISOString().split('T')[0];
-      const { data: existingEntry, error: fetchError } = await supabase
-        .from('logbook_entries')
-        .select('id, activities')
-        .eq('date', today)
-        .eq('technician_id', user?.id)
-        .single();
+      // Check if activity has a valid ID
+      if (!activity.id || activity.id === 'undefined' || activity.id === '') {
+        console.error('Invalid activity ID:', activity.id);
+        toast({
+          title: 'Error',
+          description: 'Cannot delete activity: Invalid activity ID',
+          variant: 'destructive',
+        });
+        return;
+      }
 
-      if (fetchError) throw fetchError;
+      // Check if logbook_entry_id is valid
+      if (!activity.logbook_entry_id || activity.logbook_entry_id === 'undefined' || activity.logbook_entry_id === '') {
+        console.error('Invalid logbook_entry_id:', activity.logbook_entry_id);
+        toast({
+          title: 'Error',
+          description: 'Cannot delete activity: Invalid logbook entry reference',
+          variant: 'destructive',
+        });
+        return;
+      }
 
-      // Remove the activity from the array
-      const activityIndex = parseInt(activity.id.split('-')[1]);
-      const updatedActivities = existingEntry.activities.filter((_: any, index: number) => index !== activityIndex);
+      // Delete the individual activity
+      const { error: deleteError } = await supabase
+        .from('individual_activities')
+        .delete()
+        .eq('id', activity.id);
 
-      if (updatedActivities.length === 0) {
-        // If no activities left, delete the entire entry
-        const { error: deleteError } = await supabase
-          .from('logbook_entries')
-          .delete()
-          .eq('id', existingEntry.id);
+      if (deleteError) {
+        console.error('Delete error:', deleteError);
+        throw deleteError;
+      }
 
-        if (deleteError) throw deleteError;
+      // Check if this was the last activity for the logbook entry
+      const { data: remainingActivities, error: checkError } = await supabase
+        .from('individual_activities')
+        .select('id')
+        .eq('logbook_entry_id', activity.logbook_entry_id);
+
+      if (checkError) {
+        console.error('Check remaining activities error:', checkError);
+        // Don't throw here, just log the error and continue
+        console.warn('Could not check remaining activities, but activity was deleted successfully');
       } else {
-        // Update the entry with remaining activities
-        const { error: updateError } = await supabase
-          .from('logbook_entries')
-          .update({ activities: updatedActivities })
-          .eq('id', existingEntry.id);
+        // If no activities left, delete the entire logbook entry
+        if (remainingActivities && remainingActivities.length === 0) {
+          const { error: deleteLogbookError } = await supabase
+            .from('logbook_entries')
+            .delete()
+            .eq('id', activity.logbook_entry_id);
 
-        if (updateError) throw updateError;
+          if (deleteLogbookError) {
+            console.error('Delete logbook entry error:', deleteLogbookError);
+            // Don't throw here either, the activity was already deleted
+            console.warn('Could not delete logbook entry, but activity was deleted successfully');
+          }
+        }
       }
 
       toast({
@@ -387,7 +400,8 @@ export const ActivityLogbook = () => {
         description: 'Activity deleted successfully',
       });
 
-      fetchActivities();
+      // Refresh the activities list
+      await fetchActivities();
     } catch (error) {
       console.error('Error deleting activity:', error);
       toast({
@@ -414,7 +428,7 @@ export const ActivityLogbook = () => {
       return true;
     }
     
-    const matchesSearch = activity.activities.some(act => 
+    const matchesSearch = activity.logbook_entry.activities.some(act => 
       act.activity_type.toLowerCase().includes(searchTerm.toLowerCase()) ||
       act.activity_description.toLowerCase().includes(searchTerm.toLowerCase())
     );
@@ -425,15 +439,30 @@ export const ActivityLogbook = () => {
   const getActivityTypeColor = (type: string) => {
     switch (type.toLowerCase()) {
       case 'attendance':
-        return 'text-green-600';
+        return 'text-green-600 bg-green-50 border-green-200';
       case 'live reading':
-        return 'text-blue-600';
+        return 'text-blue-600 bg-blue-50 border-blue-200';
       case 'activity during shift':
-        return 'text-purple-600';
+        return 'text-purple-600 bg-purple-50 border-purple-200';
       case 'handover':
-        return 'text-orange-600';
+        return 'text-orange-600 bg-orange-50 border-orange-200';
       default:
-        return 'text-gray-600';
+        return 'text-gray-600 bg-gray-50 border-gray-200';
+    }
+  };
+
+  const getActivityTypeIcon = (type: string) => {
+    switch (type.toLowerCase()) {
+      case 'attendance':
+        return <CheckCircle className="h-4 w-4" />;
+      case 'live reading':
+        return <BarChart3 className="h-4 w-4" />;
+      case 'activity during shift':
+        return <Wrench className="h-4 w-4" />;
+      case 'handover':
+        return <Handshake className="h-4 w-4" />;
+      default:
+        return <Activity className="h-4 w-4" />;
     }
   };
 
@@ -449,27 +478,93 @@ export const ActivityLogbook = () => {
   }
 
   return (
-    <div className="space-y-6 max-w-6xl mx-auto">
+    <div className="space-y-4 sm:space-y-6 max-w-7xl mx-auto px-3 sm:px-4 lg:px-8">
       {/* Header */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-4">
         <div>
-          <h1 className="text-3xl font-bold">Activity Logbook</h1>
-          <p className="text-muted-foreground">
+          <h1 className="text-xl sm:text-2xl lg:text-3xl font-bold text-gray-900">Activity Logbook</h1>
+          <p className="text-xs sm:text-sm lg:text-base text-muted-foreground">
             Updated today at {new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}
           </p>
         </div>
-        <Button 
-          variant="destructive" 
-          size="sm"
-          onClick={handleClearLogbook}
-        >
-          <Trash2 className="h-4 w-4 mr-2" />
-          Clear Logbook
-        </Button>
+        <div className="flex flex-col xs:flex-row gap-2">
+          <Dialog open={addActivityOpen} onOpenChange={setAddActivityOpen}>
+            <DialogTrigger asChild>
+              <Button className="bg-green-600 hover:bg-green-700 text-white w-full xs:w-auto">
+                <Plus className="h-4 w-4 mr-2" />
+                <span className="hidden xs:inline">Add Activity</span>
+                <span className="xs:hidden">Add</span>
+              </Button>
+            </DialogTrigger>
+            <DialogContent className="mx-4 sm:mx-0 sm:max-w-md">
+              <DialogHeader>
+                <DialogTitle>Add New Activity</DialogTitle>
+              </DialogHeader>
+              <div className="space-y-4">
+                <div>
+                  <label htmlFor="activity-type-header" className="block text-sm font-medium text-gray-700 mb-2">
+                    Activity Type *
+                  </label>
+                  <Select 
+                    value={newActivity.activity_type} 
+                    onValueChange={(value) => setNewActivity(prev => ({ ...prev, activity_type: value }))}
+                  >
+                    <SelectTrigger id="activity-type-header">
+                      <SelectValue placeholder="Select activity type" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="Attendance">Attendance</SelectItem>
+                      <SelectItem value="Live Reading">Live Reading</SelectItem>
+                      <SelectItem value="Activity During Shift">Activity During Shift</SelectItem>
+                      <SelectItem value="Handover">Handover</SelectItem>
+                    </SelectContent>
+                  </Select>
+                </div>
+                <div>
+                  <label htmlFor="activity-description-header" className="block text-sm font-medium text-gray-700 mb-2">
+                    Activity Description *
+                  </label>
+                  <Textarea
+                    id="activity-description-header"
+                    placeholder="Describe the activity in detail..."
+                    value={newActivity.activity_description}
+                    onChange={(e) => setNewActivity(prev => ({ ...prev, activity_description: e.target.value }))}
+                    rows={3}
+                  />
+                </div>
+                <div className="flex flex-col xs:flex-row gap-2">
+                  <Button 
+                    onClick={handleAddActivity}
+                    className="flex-1 bg-green-600 hover:bg-green-700"
+                  >
+                    Add Activity
+                  </Button>
+                  <Button 
+                    variant="outline" 
+                    onClick={() => setAddActivityOpen(false)}
+                    className="flex-1 xs:flex-none"
+                  >
+                    Cancel
+                  </Button>
+                </div>
+              </div>
+            </DialogContent>
+          </Dialog>
+          <Button 
+            variant="destructive" 
+            size="sm"
+            onClick={handleClearLogbook}
+            className="w-full xs:w-auto"
+          >
+            <Trash2 className="h-4 w-4 mr-2" />
+            <span className="hidden xs:inline">Clear Logbook</span>
+            <span className="xs:hidden">Clear</span>
+          </Button>
+        </div>
       </div>
 
       {/* Search Filter */}
-      <div className="flex flex-col md:flex-row gap-4">
+      <div className="flex flex-col gap-4">
         <div className="flex-1">
           <label htmlFor="search" className="block text-sm font-medium text-gray-700 mb-2">
             Search Activities
@@ -478,10 +573,10 @@ export const ActivityLogbook = () => {
             <Search className="absolute left-3 top-3 h-4 w-4 text-muted-foreground" />
             <Input
               id="search"
-              placeholder="Search by activity type or description..."
+              placeholder="Search activities..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="pl-10"
+              className="pl-10 text-sm sm:text-base"
             />
           </div>
         </div>
@@ -491,70 +586,10 @@ export const ActivityLogbook = () => {
       <div className="space-y-4">
         {filteredActivities.length === 0 ? (
           <Card>
-            <CardContent className="text-center py-8">
-              <Activity className="h-12 w-12 mx-auto mb-4 text-muted-foreground" />
-              <p className="text-muted-foreground mb-4">No activities found</p>
-              <Dialog open={addActivityOpen} onOpenChange={setAddActivityOpen}>
-                <DialogTrigger asChild>
-                  <Button variant="success">
-                    <Plus className="h-4 w-4 mr-2" />
-                    Add Your First Activity
-                  </Button>
-                </DialogTrigger>
-                <DialogContent className="sm:max-w-md">
-                  <DialogHeader>
-                    <DialogTitle>Add New Activity</DialogTitle>
-                  </DialogHeader>
-                  <div className="space-y-4">
-                    <div>
-                      <label htmlFor="activity-type" className="block text-sm font-medium text-gray-700 mb-2">
-                        Activity Type *
-                      </label>
-                      <Select 
-                        value={newActivity.activity_type} 
-                        onValueChange={(value) => setNewActivity(prev => ({ ...prev, activity_type: value }))}
-                      >
-                        <SelectTrigger id="activity-type">
-                          <SelectValue placeholder="Select activity type" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="Attendance">Attendance</SelectItem>
-                          <SelectItem value="Live Reading">Live Reading</SelectItem>
-                          <SelectItem value="Activity During Shift">Activity During Shift</SelectItem>
-                          <SelectItem value="Handover">Handover</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div>
-                      <label htmlFor="activity-description" className="block text-sm font-medium text-gray-700 mb-2">
-                        Activity Description *
-                      </label>
-                      <Textarea
-                        id="activity-description"
-                        placeholder="Describe the activity in detail..."
-                        value={newActivity.activity_description}
-                        onChange={(e) => setNewActivity(prev => ({ ...prev, activity_description: e.target.value }))}
-                        rows={3}
-                      />
-                    </div>
-                    <div className="flex gap-2">
-                      <Button 
-                        onClick={handleAddActivity}
-                        variant="success"
-                        className="flex-1"
-                      >
-                        Add Activity
-                      </Button>
-                      <Button 
-                        variant="outline" 
-                        onClick={() => setAddActivityOpen(false)}
-                      >
-                        Cancel
-                      </Button>
-                    </div>
-                  </div>
-                </DialogContent>
-              </Dialog>
+            <CardContent className="text-center py-12">
+              <Activity className="h-16 w-16 mx-auto mb-4 text-muted-foreground" />
+              <h3 className="text-lg font-semibold text-gray-900 mb-2">No activities found</h3>
+              <p className="text-muted-foreground mb-6">Start by adding your first activity using the button above</p>
             </CardContent>
           </Card>
         ) : (
@@ -563,163 +598,115 @@ export const ActivityLogbook = () => {
             const isToday = dayData.date === new Date().toLocaleDateString('en-GB');
             
             return (
-              <Card key={dayData.date} className="overflow-hidden">
+              <Card key={dayData.date} className="overflow-hidden shadow-sm hover:shadow-md transition-shadow">
                 <CardHeader 
-                  className="cursor-pointer hover:bg-gray-50 transition-colors"
+                  className="cursor-pointer hover:bg-gray-50 transition-colors p-3 sm:p-6"
                   onClick={() => toggleDateExpansion(dayData.date)}
                 >
-                  <div className="flex items-center justify-between">
-                    <div className="flex items-center gap-4">
-                      <CardTitle className="text-lg">
-                        {isToday ? 'Today' : dayData.date}
+                  <div className="flex flex-col gap-3">
+                    <div className="flex items-center justify-between">
+                      <CardTitle className="text-base sm:text-lg font-semibold text-gray-900">
+                        {isToday ? (
+                          <span className="flex items-center gap-2">
+                            <span className="w-2 h-2 bg-green-500 rounded-full"></span>
+                            Today
+                          </span>
+                        ) : (
+                          dayData.date
+                        )}
                       </CardTitle>
-                      <div className="flex items-center gap-4 text-sm text-muted-foreground">
-                        <div className="flex items-center gap-1">
-                          <MapPin className="h-4 w-4 text-green-600" />
-                          <span>Plant - Zone/Area</span>
-                        </div>
-                        <span>{dayData.plant_name} - {dayData.zone_name} / {dayData.area_name}</span>
-                        <div className="flex items-center gap-1">
-                          <Clock className="h-4 w-4 text-green-600" />
-                          <span>Shift</span>
-                        </div>
-                        <span>{dayData.shift}</span>
+                      <div className="flex items-center gap-2">
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          className="text-red-600 hover:text-red-700 hover:bg-red-50 p-1 sm:p-2"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleDeleteDateGroup(dayData.date);
+                          }}
+                        >
+                          <Trash2 className="h-4 w-4" />
+                        </Button>
+                        {isExpanded ? (
+                          <ChevronUp className="h-5 w-5 text-green-600" />
+                        ) : (
+                          <ChevronDown className="h-5 w-5 text-green-600" />
+                        )}
                       </div>
                     </div>
-                    <div className="flex items-center gap-2">
-                      <Button
-                        variant="ghost"
-                        size="sm"
-                        className="text-red-600 hover:text-red-700 hover:bg-red-50"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleDeleteDateGroup(dayData.date);
-                        }}
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </Button>
-                      {isExpanded ? (
-                        <ChevronUp className="h-5 w-5 text-green-600" />
-                      ) : (
-                        <ChevronDown className="h-5 w-5 text-green-600" />
-                      )}
+                    <div className="flex flex-col gap-2 text-xs sm:text-sm text-muted-foreground">
+                      <div className="flex items-center gap-1">
+                        <MapPin className="h-3 w-3 sm:h-4 sm:w-4 text-green-600" />
+                        <span className="font-medium">Location:</span>
+                        <span>{dayData.plant_name} - {dayData.zone_name} / {dayData.area_name}</span>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <Clock className="h-3 w-3 sm:h-4 sm:w-4 text-green-600" />
+                        <span className="font-medium">Shift:</span>
+                        <span>{dayData.shift}</span>
+                      </div>
                     </div>
                   </div>
                 </CardHeader>
                 
                 {isExpanded && (
-                  <CardContent>
+                  <CardContent className="pt-0 p-3 sm:p-6">
                     <div className="relative">
                       {/* Timeline */}
-                      <div className="absolute left-6 top-0 bottom-0 w-0.5 bg-gray-300"></div>
+                      <div className="absolute left-4 sm:left-6 top-0 bottom-0 w-0.5 bg-gradient-to-b from-green-200 to-green-300"></div>
                       
-                      <div className="space-y-4">
-                        {dayData.activities.map((activity, index) => (
-                          <div key={activity.id} className="relative flex items-start gap-4">
-                            <div className="relative z-10 flex items-center justify-center w-12 h-12 bg-white border-2 border-green-600 rounded-full">
-                              <Clock className="h-5 w-5 text-green-600" />
+                      <div className="space-y-4 sm:space-y-6">
+                        {dayData.logbook_entry.activities
+                          .filter(activity => activity.id && activity.id !== 'undefined' && activity.id !== '')
+                          .map((activity, index) => (
+                          <div key={activity.id} className="relative flex items-start gap-3 sm:gap-4">
+                            <div className="relative z-10 flex items-center justify-center w-8 h-8 sm:w-12 sm:h-12 bg-white border-2 border-green-600 rounded-full shadow-sm">
+                              {getActivityTypeIcon(activity.activity_type)}
                             </div>
-                            <div className="flex-1 min-w-0">
-                              <div className="flex items-center gap-2 mb-1">
-                                <span className="text-sm font-medium text-gray-500">
-                                  {activity.timestamp}
-                                </span>
-                                <Badge 
-                                  variant="outline" 
-                                  className={`${getActivityTypeColor(activity.activity_type)} border-current`}
-                                >
-                                  {activity.activity_type}
-                                </Badge>
+                            <div className="flex-1 min-w-0 bg-gray-50 rounded-lg p-3 sm:p-4 border border-gray-200">
+                              <div className="flex flex-col gap-2 mb-2">
+                                <div className="flex flex-col xs:flex-row xs:items-center gap-1 xs:gap-2">
+                                  <span className="text-xs sm:text-sm font-medium text-gray-500 flex items-center gap-1">
+                                    <Clock className="h-3 w-3" />
+                                    {new Date(activity.created_at).toLocaleTimeString('en-US', { 
+                                      hour: 'numeric', 
+                                      minute: '2-digit',
+                                      hour12: true 
+                                    })}
+                                  </span>
+                                  <Badge 
+                                    variant="outline" 
+                                    className={`${getActivityTypeColor(activity.activity_type)} border-current text-xs w-fit`}
+                                  >
+                                    {activity.activity_type}
+                                  </Badge>
+                                </div>
                               </div>
-                              <p className="text-sm text-gray-700">
+                              <p className="text-xs sm:text-sm text-gray-700 leading-relaxed mb-2">
                                 {activity.activity_description}
                               </p>
-                            </div>
-                            <div className="flex items-center gap-1">
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                className="text-blue-600 hover:text-blue-700 hover:bg-blue-50"
-                                onClick={() => handleEditActivity(activity)}
-                              >
-                                <Edit className="h-4 w-4" />
-                              </Button>
-                              <Button
-                                variant="ghost"
-                                size="sm"
-                                className="text-red-600 hover:text-red-700 hover:bg-red-50"
-                                onClick={() => handleDeleteActivity(activity)}
-                              >
-                                <X className="h-4 w-4" />
-                              </Button>
+                              <div className="flex items-center gap-1">
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className="text-blue-600 hover:text-blue-700 hover:bg-blue-50 p-1 sm:p-2 h-6 w-6 sm:h-8 sm:w-8"
+                                  onClick={() => handleEditActivity(activity)}
+                                >
+                                  <Edit className="h-3 w-3 sm:h-4 sm:w-4" />
+                                </Button>
+                                <Button
+                                  variant="ghost"
+                                  size="sm"
+                                  className="text-red-600 hover:text-red-700 hover:bg-red-50 p-1 sm:p-2 h-6 w-6 sm:h-8 sm:w-8"
+                                  onClick={() => handleDeleteActivity(activity)}
+                                >
+                                  <X className="h-3 w-3 sm:h-4 sm:w-4" />
+                                </Button>
+                              </div>
                             </div>
                           </div>
                         ))}
                       </div>
-                    </div>
-                    
-                    {/* Add Activity Button */}
-                    <div className="mt-6">
-                      <Dialog open={addActivityOpen} onOpenChange={setAddActivityOpen}>
-                        <DialogTrigger asChild>
-                          <Button variant="success" className="w-full">
-                            <Plus className="h-4 w-4 mr-2" />
-                            Add Activity
-                          </Button>
-                        </DialogTrigger>
-                        <DialogContent className="sm:max-w-md">
-                          <DialogHeader>
-                            <DialogTitle>Add New Activity</DialogTitle>
-                          </DialogHeader>
-                  <div className="space-y-4">
-                    <div>
-                      <label htmlFor="activity-type-empty" className="block text-sm font-medium text-gray-700 mb-2">
-                        Activity Type *
-                      </label>
-                      <Select 
-                        value={newActivity.activity_type} 
-                        onValueChange={(value) => setNewActivity(prev => ({ ...prev, activity_type: value }))}
-                      >
-                        <SelectTrigger id="activity-type-empty">
-                          <SelectValue placeholder="Select activity type" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="Attendance">Attendance</SelectItem>
-                          <SelectItem value="Live Reading">Live Reading</SelectItem>
-                          <SelectItem value="Activity During Shift">Activity During Shift</SelectItem>
-                          <SelectItem value="Handover">Handover</SelectItem>
-                        </SelectContent>
-                      </Select>
-                    </div>
-                    <div>
-                      <label htmlFor="activity-description-empty" className="block text-sm font-medium text-gray-700 mb-2">
-                        Activity Description *
-                      </label>
-                      <Textarea
-                        id="activity-description-empty"
-                        placeholder="Describe the activity in detail..."
-                        value={newActivity.activity_description}
-                        onChange={(e) => setNewActivity(prev => ({ ...prev, activity_description: e.target.value }))}
-                        rows={3}
-                      />
-                    </div>
-                            <div className="flex gap-2">
-                              <Button 
-                                onClick={handleAddActivity}
-                                className="flex-1 bg-green-600 hover:bg-green-700"
-                              >
-                                Add Activity
-                              </Button>
-                              <Button 
-                                variant="outline" 
-                                onClick={() => setAddActivityOpen(false)}
-                              >
-                                Cancel
-                              </Button>
-                            </div>
-                          </div>
-                        </DialogContent>
-                      </Dialog>
                     </div>
                   </CardContent>
                 )}
@@ -731,7 +718,7 @@ export const ActivityLogbook = () => {
 
       {/* Edit Activity Dialog */}
       <Dialog open={editActivityOpen} onOpenChange={setEditActivityOpen}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent className="mx-4 sm:mx-0 sm:max-w-md">
           <DialogHeader>
             <DialogTitle>Edit Activity</DialogTitle>
           </DialogHeader>
@@ -767,7 +754,7 @@ export const ActivityLogbook = () => {
                 rows={3}
               />
             </div>
-            <div className="flex gap-2">
+            <div className="flex flex-col xs:flex-row gap-2">
               <Button 
                 onClick={handleUpdateActivity}
                 className="flex-1 bg-green-600 hover:bg-green-700"
@@ -777,6 +764,7 @@ export const ActivityLogbook = () => {
               <Button 
                 variant="outline" 
                 onClick={() => setEditActivityOpen(false)}
+                className="flex-1 xs:flex-none"
               >
                 Cancel
               </Button>

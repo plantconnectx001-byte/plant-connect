@@ -108,16 +108,16 @@ export const ManagerReports = () => {
           name, 
           role, 
           status, 
-          plant_id, 
-          zone_id, 
-          area_id, 
+          plant_id,
+          zone_id,
+          area_id,
           created_at,
           updated_at,
           plants(name),
           zones(name),
           areas(name)
         `)
-        .eq('plant_id', user.plant_id);
+        .eq('plants.name', user.plant);
 
       // Fetch submissions
       const { data: submissions } = await supabase
@@ -126,11 +126,11 @@ export const ManagerReports = () => {
           id,
           status,
           submitted_at,
-          completed_at,
+          reviewed_at,
           technician_id,
           checklists(plant_id, plants(name))
         `)
-        .eq('checklists.plant_id', user.plant_id)
+        .eq('checklists.plants.name', user.plant)
         .gte('submitted_at', `${startDateStr}T00:00:00`);
 
       // Fetch issues
@@ -141,32 +141,29 @@ export const ManagerReports = () => {
           title,
           status,
           priority,
-          category,
-          plant_id,
-          zone_id,
           reported_by,
           created_at,
-          resolved_at
+          resolved_at,
+          areas(name, zones(name, plants(name)))
         `)
-        .eq('plant_id', user.plant_id)
         .gte('created_at', `${startDateStr}T00:00:00`);
 
       // Fetch zones
       const { data: zones } = await supabase
         .from('zones')
         .select('id, name, plant_id, plants(name)')
-        .eq('plant_id', user.plant_id);
+        .eq('plants.name', user.plant);
 
       // Calculate plant report
       const totalSubmissions = submissions?.length || 0;
       const approvedSubmissions = submissions?.filter(s => s.status === 'approved').length || 0;
       const pendingSubmissions = submissions?.filter(s => s.status === 'pending').length || 0;
       const rejectedSubmissions = submissions?.filter(s => s.status === 'rejected').length || 0;
-      const totalIssues = issues?.length || 0;
+      const totalIssues = issues?.filter(i => i.status !== 'resolved').length || 0;
       const openIssues = issues?.filter(i => i.status === 'open').length || 0;
       const resolvedIssues = issues?.filter(i => i.status === 'resolved').length || 0;
       const complianceRate = totalSubmissions > 0 ? Math.round((approvedSubmissions / totalSubmissions) * 100) : 0;
-      const activeUsers = users?.filter(u => u.is_active).length || 0;
+      const activeUsers = users?.filter(u => u.status === 'active').length || 0;
       const totalUsers = users?.length || 0;
 
       setPlantReport({
@@ -190,7 +187,9 @@ export const ManagerReports = () => {
         const zoneSubmissions = submissions?.filter(s => 
           zoneUsers.some(u => u.user_id === s.technician_id)
         ) || [];
-        const zoneIssues = issues?.filter(i => i.zone_id === zone.id) || [];
+        const zoneIssues = issues?.filter(i => 
+          i.areas?.zones?.name === zone.name
+        ) || [];
         
         const completed = zoneSubmissions.filter(s => s.status === 'approved').length;
         const compliance = zoneSubmissions.length > 0 ? 
@@ -202,7 +201,7 @@ export const ManagerReports = () => {
           completed,
           compliance,
           issues: zoneIssues.length,
-          activeUsers: zoneUsers.filter(u => u.is_active).length,
+          activeUsers: zoneUsers.filter(u => u.status === 'active').length,
           avgTime: 2.1 // Mock calculation
         };
       }) || [];
@@ -240,13 +239,25 @@ export const ManagerReports = () => {
         const resolvedDate = issue.resolved_at ? new Date(issue.resolved_at) : new Date();
         const daysOpen = Math.ceil((resolvedDate.getTime() - createdDate.getTime()) / (1000 * 60 * 60 * 24));
 
+        // Try to get zone from area, or fallback to reporter's zone
+        let zoneName = 'No Zone Assigned';
+        if (issue.areas?.zones?.name) {
+          zoneName = issue.areas.zones.name;
+        } else {
+          // Find the reporter's zone
+          const reporter = users?.find(u => u.user_id === issue.reported_by);
+          if (reporter?.zones?.name) {
+            zoneName = reporter.zones.name;
+          }
+        }
+
         return {
           id: issue.id,
           title: issue.title || 'Untitled Issue',
-          category: issue.category || 'Other',
+          category: 'Equipment', // Default category since it's not in the schema
           priority: issue.priority || 'medium',
           status: issue.status,
-          zone: issue.zone || 'Unknown',
+          zone: zoneName,
           reportedBy: issue.reported_by,
           createdAt: issue.created_at,
           resolvedAt: issue.resolved_at,
@@ -255,6 +266,34 @@ export const ManagerReports = () => {
       }).sort((a, b) => b.daysOpen - a.daysOpen) || [];
 
       setIssueReports(issueReportsData);
+
+      // Debug logging
+      console.log('ManagerReports Debug Data:', {
+        users: users?.length || 0,
+        submissions: submissions?.length || 0,
+        issues: issues?.length || 0,
+        zones: zones?.length || 0,
+        plantReport,
+        zoneReports: zoneReportsData.length,
+        technicianReports: technicianReportsData.length,
+        issueReports: issueReportsData.length
+      });
+
+      // Debug issues specifically
+      if (issues && issues.length > 0) {
+        console.log('Sample issue data:', issues[0]);
+        console.log('Issue areas data:', issues.map(i => ({
+          id: i.id,
+          title: i.title,
+          area: i.areas,
+          zone: i.areas?.zones?.name
+        })));
+        console.log('Users data for zone fallback:', users?.map(u => ({
+          user_id: u.user_id,
+          name: u.name,
+          zone: u.zones?.name
+        })));
+      }
 
     } catch (error) {
       console.error('Error fetching report data:', error);

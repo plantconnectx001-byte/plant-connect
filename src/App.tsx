@@ -13,6 +13,7 @@ import { AdminDashboard } from "@/pages/dashboard/AdminDashboard";
 import { ChecklistList } from "@/pages/checklists/ChecklistList";
 import { ChecklistForm } from "@/pages/checklists/ChecklistForm";
 import { ChecklistView } from "@/pages/checklists/ChecklistView";
+import { ManagerChecklists } from "@/pages/checklists/ManagerChecklists";
 import { Logbook } from "@/pages/logbook/Logbook";
 import { Submissions } from "@/pages/submissions/Submissions";
 import { SubmissionPreview } from "@/pages/submissions/SubmissionPreview";
@@ -35,7 +36,6 @@ import { UserProfile } from "@/pages/profile/UserProfile";
 import { DeactivatedUser } from "@/pages/auth/DeactivatedUser";
 import { ResetPassword } from "@/pages/auth/ResetPassword";
 import { Analytics } from "@/pages/analytics/Analytics";
-import { ManagerAnalytics } from "@/pages/analytics/ManagerAnalytics";
 import { Reports } from "@/pages/reports/Reports";
 import { ManagerReports } from "@/pages/reports/ManagerReports";
 import NotFound from "./pages/NotFound";
@@ -188,6 +188,14 @@ const App = () => (
               } 
             />
             <Route 
+              path="/manager-checklists" 
+              element={
+                <ProtectedRoute>
+                  <ManagerChecklists />
+                </ProtectedRoute>
+              } 
+            />
+            <Route 
               path="/logbook" 
               element={
                 <ProtectedRoute>
@@ -248,14 +256,6 @@ const App = () => (
               element={
                 <ProtectedRoute>
                   <Analytics />
-                </ProtectedRoute>
-              } 
-            />
-            <Route 
-              path="/manager-analytics" 
-              element={
-                <ProtectedRoute>
-                  <ManagerAnalytics />
                 </ProtectedRoute>
               } 
             />

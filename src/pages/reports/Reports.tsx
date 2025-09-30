@@ -90,7 +90,7 @@ export const Reports = () => {
       const pendingSubmissions = submissions?.filter(s => s.status === 'pending').length || 0;
       const rejectedSubmissions = submissions?.filter(s => s.status === 'rejected').length || 0;
 
-      const totalIssues = issues?.length || 0;
+      const totalIssues = issues?.filter(i => i.status !== 'resolved').length || 0;
       const openIssues = issues?.filter(i => i.status === 'open').length || 0;
       const resolvedIssues = issues?.filter(i => i.status === 'resolved').length || 0;
 

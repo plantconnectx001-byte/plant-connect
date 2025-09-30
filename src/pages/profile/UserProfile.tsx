@@ -16,7 +16,6 @@ import {
   Shield, 
   Users, 
   Mail, 
-  Phone, 
   Building, 
   Calendar,
   CheckCircle,
@@ -34,8 +33,6 @@ interface UserProfileData {
   user_id: string;
   name: string;
   email: string;
-  phone?: string;
-  department?: string;
   role: string;
   plant_id: string | null;
   zone_id: string | null;
@@ -124,8 +121,6 @@ export const UserProfile = () => {
         user_id: data.user_id,
         name: data.name,
         email: data.email,
-        phone: data.phone,
-        department: data.department,
         role: data.role,
         plant_id: data.plant_id || null,
         zone_id: data.zone_id || null,
@@ -326,29 +321,7 @@ export const UserProfile = () => {
                 </div>
               </div>
 
-              {profile.phone && (
-                <div className="space-y-2">
-                  <Label className="text-sm font-semibold text-slate-700 flex items-center gap-2">
-                    <Phone className="h-4 w-4" />
-                    Phone Number
-                  </Label>
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                    <p className="font-medium text-slate-900">{profile.phone}</p>
-                  </div>
-                </div>
-              )}
 
-              {profile.department && (
-                <div className="space-y-2">
-                  <Label className="text-sm font-semibold text-slate-700 flex items-center gap-2">
-                    <Building className="h-4 w-4" />
-                    Department
-                  </Label>
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200">
-                    <p className="font-medium text-slate-900">{profile.department}</p>
-                  </div>
-                </div>
-              )}
 
               {isEditing && (
                 <div className="flex gap-3 pt-6 border-t border-slate-200">

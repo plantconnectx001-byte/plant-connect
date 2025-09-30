@@ -41,6 +41,7 @@ export const Issues = () => {
 
   const fetchIssues = async () => {
     try {
+      console.log('Fetching issues for user:', user?.role, user?.id);
       const { data, error } = await supabase
         .from('issues')
         .select(`
@@ -57,7 +58,12 @@ export const Issues = () => {
         `)
         .order('created_at', { ascending: false });
 
-      if (error) throw error;
+      if (error) {
+        console.error('Error fetching issues:', error);
+        throw error;
+      }
+      
+      console.log('Raw issues data:', data);
 
       // Fetch user profiles separately
       const userIds = [...new Set([

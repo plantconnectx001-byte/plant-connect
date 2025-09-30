@@ -37,10 +37,10 @@ const getNavigationItems = (userRole: string, userScope: any) => {
     ],
     manager: [
       { title: 'Team', url: '/team-management', icon: Users },
+      { title: 'Plant Checklists', url: '/manager-checklists', icon: ClipboardList },
       { title: 'Assignments', url: '/checklist-assignments', icon: Users },
       { title: 'Submissions', url: '/submissions', icon: Send },
       { title: 'Issues', url: '/issues', icon: AlertTriangle },
-      { title: 'Analytics', url: '/manager-analytics', icon: BarChart3 },
       { title: 'Reports', url: '/manager-reports', icon: FileText },
     ],
     admin: [

@@ -249,7 +249,7 @@ export const AdminDashboard = () => {
       const activeUsers = users?.filter(u => u.status === 'active').length || 0;
       const totalChecklists = checklists?.length || 0;
       const pendingSubmissions = submissions?.filter(s => s.status === 'pending').length || 0;
-      const totalIssues = issues?.length || 0;
+      const totalIssues = issues?.filter(i => i.status !== 'resolved').length || 0;
 
       // Calculate user breakdown
       const roleCounts = users?.reduce((acc, user) => {

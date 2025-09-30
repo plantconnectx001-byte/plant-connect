@@ -41,6 +41,11 @@ interface ChecklistDetails {
     total: number;
     completed: number;
   }[];
+  // Additional fields for manager view
+  general_questions?: any[];
+  equipment_questions?: any[];
+  type?: string;
+  frequency?: string;
 }
 
 export const ChecklistView = () => {
@@ -53,6 +58,7 @@ export const ChecklistView = () => {
   
   const [checklist, setChecklist] = useState<ChecklistDetails | null>(null);
   const [loading, setLoading] = useState(true);
+  const [submissionsData, setSubmissionsData] = useState<any[]>([]);
 
   useEffect(() => {
     if (id) {
@@ -98,20 +104,43 @@ export const ChecklistView = () => {
         assignment = assignmentData;
       }
 
-      // Calculate progress data (including drafts)
-      const { data: submissionsData } = await supabase
-        .from('submissions')
-        .select(`
-          id,
-          responses,
-          status
-        `)
-        .eq('checklist_id', id)
-        .eq('technician_id', user?.id)
-        .in('status', ['pending', 'draft']); // Get both drafts and pending submissions
+      // For managers, show plant-level statistics instead of user-specific progress
+      let submission = null;
+      let submissionsData = [];
+      
+      if (user?.role === 'manager') {
+        // Managers see plant-level statistics
+        const { data: allSubmissionsData } = await supabase
+          .from('submissions')
+          .select(`
+            id,
+            responses,
+            status,
+            technician_id
+          `)
+          .eq('checklist_id', id)
+          .in('status', ['pending', 'draft', 'approved', 'rejected']);
+        
+        submissionsData = allSubmissionsData || [];
+        setSubmissionsData(allSubmissionsData || []);
+        // For managers, we'll calculate overall statistics, not user-specific progress
+      } else {
+        // For other roles, show user-specific progress
+        const { data: userSubmissionsData } = await supabase
+          .from('submissions')
+          .select(`
+            id,
+            responses,
+            status
+          `)
+          .eq('checklist_id', id)
+          .eq('technician_id', user?.id)
+          .in('status', ['pending', 'draft']);
 
-      // Get the most recent submission (draft or submitted)
-      const submission = submissionsData?.[0];
+        submissionsData = userSubmissionsData || [];
+        setSubmissionsData(userSubmissionsData || []);
+        submission = submissionsData?.[0];
+      }
       
       // Get real data from checklist questions
       const generalQuestions = Array.isArray(checklistData.general_questions) ? checklistData.general_questions : [];
@@ -124,65 +153,91 @@ export const ChecklistView = () => {
       console.log('Equipment questions count:', equipmentQuestions.length);
       console.log('Total items:', totalItems);
       
-      // Calculate completed items from submission responses (including drafts)
-      const responses = (submission?.responses as any) || {};
-      console.log('Submission responses:', responses);
       let completedItems = 0;
       let issuesCount = 0;
-      
-      // Count completed general questions from draft data
       let generalCompleted = 0;
-      if (responses.general && typeof responses.general === 'object') {
-        // Count only the actual question responses, not comments or images
-        const generalQuestionIds = generalQuestions.map((q: any) => q.id);
-        const generalResponses = Object.keys(responses.general).filter(key => 
-          generalQuestionIds.includes(key) && 
-          responses.general[key] !== undefined && 
-          responses.general[key] !== null
-        );
-        generalCompleted = generalResponses.length;
-        completedItems += generalCompleted;
-        
-        console.log('General responses found:', generalResponses);
-        console.log('General completed:', generalCompleted);
-        
-        // Count issues from Not OK responses
-        issuesCount += Object.values(responses.general).filter(value => value === false).length;
-      }
-      
-      // Count completed equipment questions from draft data
       let equipmentCompleted = 0;
-      
-      // Equipment is only considered completed if it has BOTH a value AND a status
-      if (responses.general && typeof responses.general === 'object' && responses.equipment && typeof responses.equipment === 'object') {
-        const equipmentQuestionIds = equipmentQuestions.map((q: any) => q.id);
-        const equipmentStatusIds = equipmentQuestions.map((q: any) => `${q.id}_status`);
+
+      if (user?.role === 'manager') {
+        // For managers, show plant-level statistics
+        const totalSubmissions = submissionsData.length;
+        const completedSubmissions = submissionsData.filter(s => s.status === 'approved').length;
+        const pendingSubmissions = submissionsData.filter(s => s.status === 'pending' || s.status === 'draft').length;
         
-        // Count equipment that has both a value AND a status
-        const completedEquipment = equipmentQuestionIds.filter(questionId => {
-          const hasValue = responses.equipment[questionId] && responses.equipment[questionId].trim() !== '';
-          const hasStatus = responses.general[`${questionId}_status`] !== undefined && responses.general[`${questionId}_status`] !== null;
-          return hasValue && hasStatus;
+        // Calculate average completion rate across all submissions
+        if (totalSubmissions > 0) {
+          completedItems = Math.round((completedSubmissions / totalSubmissions) * totalItems);
+        }
+        
+        // Count total issues across all submissions
+        submissionsData.forEach(sub => {
+          const responses = (sub.responses as any) || {};
+          if (responses.general && typeof responses.general === 'object') {
+            issuesCount += Object.values(responses.general).filter(value => value === false).length;
+          }
         });
         
-        equipmentCompleted = completedEquipment.length;
-        completedItems += equipmentCompleted;
+        // For managers, show overall statistics rather than individual progress
+        generalCompleted = Math.round((completedSubmissions / totalSubmissions) * generalQuestions.length) || 0;
+        equipmentCompleted = Math.round((completedSubmissions / totalSubmissions) * equipmentQuestions.length) || 0;
         
-        console.log('Equipment question IDs:', equipmentQuestionIds);
-        console.log('Equipment values:', responses.equipment);
-        console.log('Equipment status responses:', Object.keys(responses.general).filter(key => key.endsWith('_status')));
-        console.log('Completed equipment (has both value and status):', completedEquipment);
-        console.log('Equipment completed:', equipmentCompleted);
-      }
-      
-      // Also check if equipment values are stored separately
-      if (responses.equipment && typeof responses.equipment === 'object') {
-        console.log('Equipment values object:', responses.equipment);
-      }
+        console.log('Manager view - Total submissions:', totalSubmissions, 'Completed:', completedSubmissions);
+        console.log('Manager view - Average completion:', completedItems, '/', totalItems);
+      } else {
+        // For other roles, show user-specific progress
+        const responses = (submission?.responses as any) || {};
+        console.log('Submission responses:', responses);
+        
+        // Count completed general questions from draft data
+        if (responses.general && typeof responses.general === 'object') {
+          // Count only the actual question responses, not comments or images
+          const generalQuestionIds = generalQuestions.map((q: any) => q.id);
+          const generalResponses = Object.keys(responses.general).filter(key => 
+            generalQuestionIds.includes(key) && 
+            responses.general[key] !== undefined && 
+            responses.general[key] !== null
+          );
+          generalCompleted = generalResponses.length;
+          completedItems += generalCompleted;
+          
+          console.log('General responses found:', generalResponses);
+          console.log('General completed:', generalCompleted);
+          
+          // Count issues from Not OK responses
+          issuesCount += Object.values(responses.general).filter(value => value === false).length;
+        }
+        
+        // Count completed equipment questions from draft data
+        // Equipment is only considered completed if it has BOTH a value AND a status
+        if (responses.general && typeof responses.general === 'object' && responses.equipment && typeof responses.equipment === 'object') {
+          const equipmentQuestionIds = equipmentQuestions.map((q: any) => q.id);
+          
+          // Count equipment that has both a value AND a status
+          const completedEquipment = equipmentQuestionIds.filter(questionId => {
+            const hasValue = responses.equipment[questionId] && responses.equipment[questionId].trim() !== '';
+            const hasStatus = responses.general[`${questionId}_status`] !== undefined && responses.general[`${questionId}_status`] !== null;
+            return hasValue && hasStatus;
+          });
+          
+          equipmentCompleted = completedEquipment.length;
+          completedItems += equipmentCompleted;
+          
+          console.log('Equipment question IDs:', equipmentQuestionIds);
+          console.log('Equipment values:', responses.equipment);
+          console.log('Equipment status responses:', Object.keys(responses.general).filter(key => key.endsWith('_status')));
+          console.log('Completed equipment (has both value and status):', completedEquipment);
+          console.log('Equipment completed:', equipmentCompleted);
+        }
+        
+        // Also check if equipment values are stored separately
+        if (responses.equipment && typeof responses.equipment === 'object') {
+          console.log('Equipment values object:', responses.equipment);
+        }
 
-      console.log('Final counts - Total items:', totalItems, 'Completed items:', completedItems);
-      console.log('General:', generalCompleted, '/', generalQuestions.length);
-      console.log('Equipment:', equipmentCompleted, '/', equipmentQuestions.length);
+        console.log('Final counts - Total items:', totalItems, 'Completed items:', completedItems);
+        console.log('General:', generalCompleted, '/', generalQuestions.length);
+        console.log('Equipment:', equipmentCompleted, '/', equipmentQuestions.length);
+      }
       
       // Create real categories from checklist questions with actual draft progress
       const categoryList = [
@@ -213,7 +268,12 @@ export const ChecklistView = () => {
         total_items: totalItems,
         completed_items: completedItems,
         issues_count: issuesCount,
-        categories: categoryList
+        categories: categoryList,
+        // Add questions for manager view
+        general_questions: generalQuestions,
+        equipment_questions: equipmentQuestions,
+        type: checklistData.type,
+        frequency: checklistData.frequency
       };
 
       setChecklist(checklistDetails);
@@ -298,11 +358,14 @@ export const ChecklistView = () => {
         <div>
           <h1 className="text-3xl font-bold text-foreground">{checklist.name}</h1>
           <p className="text-muted-foreground">
-            Updated today at {new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}
+            {user?.role === 'manager' 
+              ? 'Plant-level overview and statistics' 
+              : `Updated today at ${new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`
+            }
           </p>
         </div>
         <div className="flex items-center gap-3">
-          {!viewMode && (
+          {!viewMode && user?.role !== 'manager' && (
             <Button 
               className="bg-green-600 hover:bg-green-700"
               onClick={handleAttempt}
@@ -325,46 +388,10 @@ export const ChecklistView = () => {
             <div className="flex items-center gap-3">
               <MapPin className="h-5 w-5 text-green-600" />
               <div>
-                <p className="text-sm font-medium">Plant - Zone/Area</p>
+                <p className="text-sm font-medium">Plant - Zone</p>
                 <p className="text-sm text-muted-foreground">
-                  {checklist.plant_name} - {checklist.zone_name} / {checklist.area_name}
+                  {checklist.plant_name} - {checklist.zone_name}
                 </p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-3">
-              <Clock className="h-5 w-5 text-green-600" />
-              <div>
-                <p className="text-sm font-medium">Shift</p>
-                <p className="text-sm text-muted-foreground">{checklist.shift}</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-3">
-              <Calendar className="h-5 w-5 text-green-600" />
-              <div>
-                <p className="text-sm font-medium">Due Date</p>
-                <p className="text-sm text-muted-foreground">{formatDate(checklist.due_date)}</p>
-              </div>
-            </div>
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardContent className="pt-6">
-            <div className="flex items-center gap-3">
-              <Users className="h-5 w-5 text-green-600" />
-              <div>
-                <p className="text-sm font-medium">Assigned By</p>
-                <p className="text-sm text-muted-foreground">{checklist.assigned_by_name}</p>
               </div>
             </div>
           </CardContent>
@@ -375,10 +402,8 @@ export const ChecklistView = () => {
             <div className="flex items-center gap-3">
               <ClipboardList className="h-5 w-5 text-green-600" />
               <div>
-                <p className="text-sm font-medium">Status</p>
-                <div className="flex items-center gap-2">
-                  {getStatusBadge(checklist.status)}
-                </div>
+                <p className="text-sm font-medium">Checklist Type</p>
+                <p className="text-sm text-muted-foreground capitalize">{checklist.type}</p>
               </div>
             </div>
           </CardContent>
@@ -387,18 +412,118 @@ export const ChecklistView = () => {
         <Card>
           <CardContent className="pt-6">
             <div className="flex items-center gap-3">
-              <RefreshCw className="h-5 w-5 text-green-600" />
+              <Clock className="h-5 w-5 text-green-600" />
               <div>
-                <p className="text-sm font-medium">Last Synced</p>
-                <p className="text-sm text-muted-foreground">{checklist.last_synced}</p>
+                <p className="text-sm font-medium">Frequency</p>
+                <p className="text-sm text-muted-foreground capitalize">{checklist.frequency}</p>
               </div>
             </div>
           </CardContent>
         </Card>
+
+        {user?.role !== 'manager' && (
+          <>
+            <Card>
+              <CardContent className="pt-6">
+                <div className="flex items-center gap-3">
+                  <Calendar className="h-5 w-5 text-green-600" />
+                  <div>
+                    <p className="text-sm font-medium">Due Date</p>
+                    <p className="text-sm text-muted-foreground">{formatDate(checklist.due_date)}</p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardContent className="pt-6">
+                <div className="flex items-center gap-3">
+                  <Users className="h-5 w-5 text-green-600" />
+                  <div>
+                    <p className="text-sm font-medium">Assigned By</p>
+                    <p className="text-sm text-muted-foreground">{checklist.assigned_by_name}</p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardContent className="pt-6">
+                <div className="flex items-center gap-3">
+                  <ClipboardList className="h-5 w-5 text-green-600" />
+                  <div>
+                    <p className="text-sm font-medium">Status</p>
+                    <div className="flex items-center gap-2">
+                      {getStatusBadge(checklist.status)}
+                    </div>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardContent className="pt-6">
+                <div className="flex items-center gap-3">
+                  <RefreshCw className="h-5 w-5 text-green-600" />
+                  <div>
+                    <p className="text-sm font-medium">Last Synced</p>
+                    <p className="text-sm text-muted-foreground">{checklist.last_synced}</p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          </>
+        )}
+
+        {user?.role === 'manager' && (
+          <>
+            <Card>
+              <CardContent className="pt-6">
+                <div className="flex items-center gap-3">
+                  <Users className="h-5 w-5 text-green-600" />
+                  <div>
+                    <p className="text-sm font-medium">Total Submissions</p>
+                    <p className="text-sm text-muted-foreground">
+                      {submissionsData.length} across plant
+                    </p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardContent className="pt-6">
+                <div className="flex items-center gap-3">
+                  <CheckCircle className="h-5 w-5 text-green-600" />
+                  <div>
+                    <p className="text-sm font-medium">Approved</p>
+                    <p className="text-sm text-muted-foreground">
+                      {submissionsData.filter(s => s.status === 'approved').length} submissions
+                    </p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardContent className="pt-6">
+                <div className="flex items-center gap-3">
+                  <AlertTriangle className="h-5 w-5 text-orange-600" />
+                  <div>
+                    <p className="text-sm font-medium">Pending Review</p>
+                    <p className="text-sm text-muted-foreground">
+                      {submissionsData.filter(s => s.status === 'pending' || s.status === 'draft').length} submissions
+                    </p>
+                  </div>
+                </div>
+              </CardContent>
+            </Card>
+          </>
+        )}
       </div>
 
-      {/* Instructions */}
-      {checklist.instructions && (
+      {/* Instructions - Only show for non-managers */}
+      {checklist.instructions && user?.role !== 'manager' && (
         <Card>
           <CardHeader>
             <CardTitle>Instructions / Summary</CardTitle>
@@ -415,7 +540,9 @@ export const ChecklistView = () => {
           <CardContent className="pt-6">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm font-medium text-muted-foreground">Total Items</p>
+                <p className="text-sm font-medium text-muted-foreground">
+                  {user?.role === 'manager' ? 'Total Questions' : 'Total Items'}
+                </p>
                 <p className="text-2xl font-bold">{checklist.total_items}</p>
               </div>
               <ClipboardList className="h-8 w-8 text-green-600" />
@@ -427,7 +554,9 @@ export const ChecklistView = () => {
           <CardContent className="pt-6">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm font-medium text-muted-foreground">Completed</p>
+                <p className="text-sm font-medium text-muted-foreground">
+                  {user?.role === 'manager' ? 'Avg. Completion' : 'Completed'}
+                </p>
                 <p className="text-2xl font-bold">{checklist.completed_items}</p>
               </div>
               <CheckCircle className="h-8 w-8 text-blue-600" />
@@ -439,7 +568,9 @@ export const ChecklistView = () => {
           <CardContent className="pt-6">
             <div className="flex items-center justify-between">
               <div>
-                <p className="text-sm font-medium text-muted-foreground">Issues</p>
+                <p className="text-sm font-medium text-muted-foreground">
+                  {user?.role === 'manager' ? 'Total Issues' : 'Issues'}
+                </p>
                 <p className="text-2xl font-bold">{checklist.issues_count}</p>
               </div>
               <AlertTriangle className="h-8 w-8 text-orange-600" />
@@ -451,8 +582,15 @@ export const ChecklistView = () => {
       {/* Category Progress */}
       <Card>
         <CardHeader>
-          <CardTitle>Checklist Categories</CardTitle>
-          <CardDescription>Progress by category</CardDescription>
+          <CardTitle>
+            {user?.role === 'manager' ? 'Plant Overview' : 'Checklist Categories'}
+          </CardTitle>
+          <CardDescription>
+            {user?.role === 'manager' 
+              ? 'Average completion rates across all submissions' 
+              : 'Progress by category'
+            }
+          </CardDescription>
         </CardHeader>
         <CardContent>
           <div className="space-y-4">
@@ -461,7 +599,10 @@ export const ChecklistView = () => {
                 <div className="flex items-center justify-between">
                   <span className="font-medium">{category.name}</span>
                   <span className="text-sm text-muted-foreground">
-                    {category.completed}/{category.total} completed
+                    {user?.role === 'manager' 
+                      ? `${category.completed}/${category.total} avg. completed`
+                      : `${category.completed}/${category.total} completed`
+                    }
                   </span>
                 </div>
                 <Progress 
@@ -473,6 +614,83 @@ export const ChecklistView = () => {
           </div>
         </CardContent>
       </Card>
+
+      {/* Checklist Questions - Only show for managers */}
+      {user?.role === 'manager' && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Checklist Questions</CardTitle>
+            <CardDescription>Questions included in this checklist</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="space-y-6">
+              {/* General Questions */}
+              {checklist.general_questions && checklist.general_questions.length > 0 && (
+                <div>
+                  <h4 className="font-semibold text-lg mb-3">General Questions ({checklist.general_questions.length})</h4>
+                  <div className="space-y-2">
+                    {checklist.general_questions.map((question: any, index: number) => {
+                      // Try to find the question text in various possible fields
+                      const questionText = question.question || question.text || question.label || question.title || 
+                                        question.content || question.prompt || question.name || 
+                                        (typeof question === 'string' ? question : null) ||
+                                        `Question ${index + 1}`;
+                      
+                      return (
+                        <div key={question.id || index} className="p-3 border border-border rounded-lg">
+                          <p className="font-medium">{questionText}</p>
+                          {question.type && (
+                            <p className="text-sm text-muted-foreground mt-1">Type: {question.type}</p>
+                          )}
+                          {question.description && (
+                            <p className="text-sm text-muted-foreground mt-1">{question.description}</p>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Equipment Questions */}
+              {checklist.equipment_questions && checklist.equipment_questions.length > 0 && (
+                <div>
+                  <h4 className="font-semibold text-lg mb-3">Equipment Questions ({checklist.equipment_questions.length})</h4>
+                  <div className="space-y-2">
+                    {checklist.equipment_questions.map((question: any, index: number) => {
+                      // Try to find the question text in various possible fields
+                      const questionText = question.question || question.text || question.label || question.title || 
+                                        question.content || question.prompt || question.name || 
+                                        (typeof question === 'string' ? question : null) ||
+                                        `Equipment Question ${index + 1}`;
+                      
+                      return (
+                        <div key={question.id || index} className="p-3 border border-border rounded-lg">
+                          <p className="font-medium">{questionText}</p>
+                          {question.equipment && question.equipment !== 'SHARED' && (
+                            <p className="text-sm text-muted-foreground mt-1">Equipment: {question.equipment}</p>
+                          )}
+                          {question.type && (
+                            <p className="text-sm text-muted-foreground mt-1">Type: {question.type}</p>
+                          )}
+                          {question.description && (
+                            <p className="text-sm text-muted-foreground mt-1">{question.description}</p>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {(!checklist.general_questions || checklist.general_questions.length === 0) && 
+               (!checklist.equipment_questions || checklist.equipment_questions.length === 0) && (
+                <p className="text-muted-foreground text-center py-4">No questions found in this checklist.</p>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 };
