@@ -182,7 +182,7 @@ export const ResetPassword = () => {
           {/* Header */}
           <div className="text-center">
             <div className="flex items-center justify-center gap-2 mb-6">
-              <Leaf className="h-8 w-8 text-primary" />
+              <img src="/leaf.svg" alt="Plant Connect" className="h-8 w-8" />
               <span className="text-2xl font-bold text-foreground">Plant Connect</span>
             </div>
             <h1 className="text-3xl font-bold text-foreground mb-2">Reset Your Password</h1>

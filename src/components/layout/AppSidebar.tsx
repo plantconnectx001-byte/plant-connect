@@ -73,7 +73,7 @@ export const AppSidebar = () => {
       <SidebarContent>
         <div className="p-6 border-b border-border/60">
           <div className="flex items-center gap-2">
-            <div className="h-8 w-8 rounded-xl bg-primary/10 flex items-center justify-center text-primary font-bold">PC</div>
+            <img src="/leaf.svg" alt="Plant Connect" className="h-8 w-8" />
             <div>
               <h2 className="text-lg font-bold text-foreground">Plant Connect</h2>
               <p className="text-xs text-muted-foreground">{user.plant}</p>

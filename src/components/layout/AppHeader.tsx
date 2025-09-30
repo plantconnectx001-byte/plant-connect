@@ -31,7 +31,11 @@ export const AppHeader = () => {
       <div className="flex h-16 items-center justify-between px-6">
         <div className="flex items-center gap-4">
           <SidebarTrigger />
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-3">
+            <img src="/leaf.svg" alt="Plant Connect" className="h-8 w-8" />
+            <div className="hidden sm:block">
+              <h1 className="text-lg font-semibold text-foreground">Plant Connect</h1>
+            </div>
             <Badge variant={isOnline ? "default" : "destructive"} className="gap-1">
               {isOnline ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
               {isOnline ? 'Online' : 'Offline'}

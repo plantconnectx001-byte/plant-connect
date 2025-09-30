@@ -89,7 +89,7 @@ const Index = () => {
           <div className="max-w-4xl mx-auto text-center">
             <div className="flex justify-center mb-6">
               <div className="flex items-center gap-3 px-4 sm:px-6 py-3 bg-white/10 backdrop-blur-sm rounded-lg border border-white/20">
-                <Leaf className="h-8 w-8 sm:h-10 sm:w-10 text-white" />
+                <img src="/leaf.svg" alt="Plant Connect" className="h-8 w-8 sm:h-10 sm:w-10" />
                 <span className="text-xl sm:text-2xl font-bold">Plant Connect</span>
               </div>
             </div>
@@ -190,7 +190,7 @@ const Index = () => {
         <div className="container mx-auto px-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <Leaf className="h-6 w-6 text-primary" />
+              <img src="/leaf.svg" alt="Plant Connect" className="h-6 w-6" />
               <span className="font-bold">Plant Connect</span>
             </div>
             <div className="text-sm text-muted-foreground">
