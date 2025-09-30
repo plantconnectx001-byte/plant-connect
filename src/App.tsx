@@ -364,6 +364,7 @@ const App = () => (
               } 
             />
             <Route path="/deactivated" element={<DeactivatedUser />} />
+            <Route path="/test" element={<div className="p-8 text-center"><h1 className="text-2xl font-bold">SPA Routing Test - Working!</h1><p>If you can see this, the SPA routing is working correctly.</p></div>} />
             <Route path="*" element={<NotFound />} />
           </Routes>
         </BrowserRouter>
