@@ -1,4 +1,4 @@
-# 🌱 Flora Logistics - Plant Operations Management System
+#  Plant Operations Management System
 
 A comprehensive digital platform for managing plant operations, maintenance workflows, and team coordination in industrial environments.
 
@@ -11,9 +11,7 @@ A comprehensive digital platform for managing plant operations, maintenance work
 
 ### 🔐 Authentication & Security
 - **Secure Login System** with email/password authentication
-- **Password Reset** functionality with email verification
 - **Role-based Access Control** (Technician, Supervisor, Manager, Admin)
-- **Remember Me** functionality for enhanced UX
 
 ### 📊 Dashboard & Analytics
 - **Role-specific Dashboards** tailored for different user types
@@ -147,31 +145,7 @@ Configure email settings in Supabase dashboard:
 - **Authentication** → **Email Templates**
 - **Authentication** → **URL Configuration**
 
-## 👥 User Roles
 
-### 🔧 Technician
-- View assigned checklists
-- Submit completed work
-- Update equipment status
-- Access activity logbook
-
-### 👨‍💼 Supervisor
-- Manage team assignments
-- Review submissions
-- Create and edit checklists
-- Monitor team performance
-
-### 📊 Manager
-- Access analytics dashboard
-- Generate reports
-- Manage locations and equipment
-- Oversee team structure
-
-### ⚙️ Admin
-- Full system access
-- User management
-- System configuration
-- Database administration
 
 ## 🚀 Deployment
 
